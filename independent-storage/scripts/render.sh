@@ -3,11 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ns=${NAMESPACE:-clickhouse-clean}
-[[ "$ns" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ && ${#ns} -le 40 && "$ns" != clickhouse-demo ]] || { echo 'Use a new DNS-label namespace (2-40 characters), not clickhouse-demo' >&2; exit 2; }
+source scripts/lib/target.sh
+valid_namespace "$ns"
+[[ "$ns" != clickhouse-demo ]] || target_error "Refusing deployment to protected namespace."
 out="build/$ns"
 mkdir -p "$out"
 for file in namespace.yaml clickhouse.yaml test-workload.yaml storageclasses.yaml; do
-  sed "s/clickhouse-demo/$ns/g; s/$ns-sql/clickhouse-demo-sql/g; s|image: altinity/|image: docker.io/altinity/|g" "k8s/$file" > "$out/$file"
+  sed "s/INSTALL_NAMESPACE/$ns/g; s|image: altinity/|image: docker.io/altinity/|g" "k8s/$file" > "$out/$file"
 done
 if [[ ${OPERATOR_MODE:-reuse} == install ]]; then
   source_url=https://raw.githubusercontent.com/Altinity/clickhouse-operator/0.26.3/deploy/operator/clickhouse-operator-install-bundle.yaml

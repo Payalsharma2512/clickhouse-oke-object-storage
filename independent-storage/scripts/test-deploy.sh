@@ -16,12 +16,19 @@ if [[ -z ${ALTINITY_BUNDLE_FILE:-} ]]; then
   digest=$(sha256sum "$ALTINITY_BUNDLE_FILE")
   sed -i "s/^  sha256=.*/  sha256=${digest%% *}/" scripts/render.sh
 fi
-export CALLS="$tmp/calls" NAMESPACE=clickhouse-offline
+export CALLS="$tmp/calls" OPERATOR_NAMESPACE=offline-operator
 cat > "$tmp/kubectl" <<'MOCK'
 #!/usr/bin/env bash
+if [[ "$*" == 'config current-context' ]]; then echo offline; exit; fi
+[[ $1 == --context=offline ]] || exit 91
+shift
+if [[ "$*" == 'config view --minify -o jsonpath='* ]]; then echo https://offline.invalid; exit; fi
+if [[ "$*" == 'get clickhouseinstallations.clickhouse.altinity.com -A -o json' ]]; then
+  echo '{"items":[{"metadata":{"name":"oke-hot-object-demo","namespace":"offline-discovered"}}]}'; exit
+fi
 echo "$*" >> "$CALLS"
 case "$*" in
-  'get namespace'*) [[ "$SCENARIO" != existing ]] || echo namespace/clickhouse-offline ;;
+  'get namespace'*) [[ "$SCENARIO" != existing ]] || echo namespace/clickhouse-clean ;;
   'get csinodes'*) [[ "$SCENARIO" == missing-csi ]] || printf 'blockvolume.csi.oraclecloud.com\n%.0s' {1..3} ;;
   'get storageclass'*) ;;
   'get crd -o name') [[ "$SCENARIO" != existing-crd ]] || echo customresourcedefinition.apiextensions.k8s.io/clickhouseinstallations.clickhouse.altinity.com ;;
@@ -34,10 +41,15 @@ case "$*" in
 esac
 exit 0
 MOCK
-chmod +x "$tmp/kubectl"
+cat > "$tmp/oci" <<'MOCK'
+#!/usr/bin/env bash
+[[ $1 == os && $2 == object && $3 == list ]] || exit 1
+if [[ $SCENARIO == occupied ]]; then echo '{"data":[{}]}'; else echo '{"data":[]}'; fi
+MOCK
+chmod +x "$tmp/oci" "$tmp/kubectl"
 export PATH="$tmp:$PATH"
 cat > "$tmp/secret.env" <<'ENV'
-OBJECT_STORAGE_ENDPOINT=https://example.invalid/bucket/clickhouse-offline/
+OBJECT_STORAGE_ENDPOINT=https://tenant.compat.objectstorage.us-ashburn-1.oraclecloud.com/bucket/
 OBJECT_STORAGE_REGION=us-ashburn-1
 OBJECT_STORAGE_ACCESS_KEY=fake-offline-key
 OBJECT_STORAGE_SECRET_KEY=fake-offline-secret
@@ -51,14 +63,14 @@ fi
 grep -q 'failed SHA-256 verification' "$tmp/output"
 [[ ! -s "$CALLS" ]]
 echo 'PASS: corrupt manifest blocked before cluster access'
-for scenario in existing existing-crd missing-csi unbound reuse install; do
+for scenario in existing occupied existing-crd missing-csi unbound reuse install; do
   : > "$CALLS"
   mode=reuse
   [[ "$scenario" != install && "$scenario" != existing-crd ]] || mode=install
   if SCENARIO="$scenario" OPERATOR_MODE="$mode" bash scripts/deploy.sh apply > "$tmp/output" 2>&1; then
     [[ "$scenario" == reuse || "$scenario" == install ]] || { cat "$tmp/output"; echo "FAIL: accepted $scenario"; exit 1; }
     grep -q 'create secret generic' "$CALLS"
-    grep -q 'create -f build/clickhouse-offline/clickhouse.yaml' "$CALLS"
+    grep -q 'create -f build/clickhouse-clean/clickhouse.yaml' "$CALLS"
     if [[ "$scenario" == reuse ]]; then
       ! grep -q 'apply.*clickhouse-operator.yaml' "$CALLS"
     else

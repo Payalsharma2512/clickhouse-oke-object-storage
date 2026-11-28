@@ -2,8 +2,9 @@
 # Read-only: uses the caller's kubeconfig, uses no bundled private target configuration.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/target.sh
+resolve_target existing independent-storage
 source scripts/lib/read-queries.sh
-NAMESPACE=${NAMESPACE:-clickhouse-demo}
 labels=('OKE connectivity' 'Three healthy workers' 'Pod health and distribution' 'Three OCI Block Volume PVCs (50 GiB each)' 'ClickHouse health and shard layout' 'Hot storage: 600,000 rows' 'Object Storage: 30,000 rows' 'Storage placement' 'Queries read payloads from both storage types')
 states=(); for label in "${labels[@]}"; do states+=('NOT RUN'); done
 current=0

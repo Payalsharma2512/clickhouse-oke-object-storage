@@ -15,6 +15,21 @@ cd clickhouse-oke-object-storage
 
 From the clone root, enter **one** implementation directory and follow its README. Each has its own deployment target, prerequisites and credential inputs. Existing independent-storage commands also work from the repository root.
 
+Both implementations use the selected Kubernetes context. New installations save their namespace locally and their bucket and prefix in a namespaced ConfigMap. The root scripts forward to independent storage and use its saved target. The root `k8s/` files retain the original manifest names for existing consumers. Use the deployment script to render manifests for a new installation.
+
+From either implementation directory, configure the four values and deploy to the selected Kubernetes context.
+
+```bash
+umask 077
+cp oci/object-storage.env.example oci/object-storage.env
+vi oci/object-storage.env
+bash scripts/deploy.sh plan
+ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
+bash scripts/verify.sh
+```
+
+Infrastructure verification is read-only and works before loading data. In `independent-storage`, run `bash scripts/rehearse.sh` once to load the example tables, then `bash scripts/demo.sh` to inspect them. In `automated-tiering`, run `bash scripts/demo.sh` to insert telemetry and observe TTL movement, then `bash scripts/demo.sh --read-only` to inspect a completed run.
+
 <a id="destructive-cleanup--new-disposable-installations-only"></a>
 
 **Cleanup.** Check the target environment and backups before removing volumes or objects. [Independent-storage cleanup](independent-storage/README.md#destructive-cleanup--new-disposable-installations-only) · [Tiering cleanup](automated-tiering/README.md#cleanup)

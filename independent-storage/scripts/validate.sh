@@ -2,11 +2,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-source "${DEMO_TARGET_FILE:-/dev/null}"
+source scripts/lib/target.sh
+resolve_target existing independent-storage
 source scripts/lib/read-queries.sh
 for tool in kubectl sed sort wc seq; do command -v "$tool" >/dev/null || { echo "Missing dependency: $tool" >&2; exit 1; }; done
 
-NAMESPACE="${NAMESPACE:-clickhouse-demo}"
 MODE="${1:-smoke}"
 BATCHES="${BATCHES:-2}"
 ROWS_PER_BATCH="${ROWS_PER_BATCH:-100000}"

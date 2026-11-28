@@ -102,185 +102,26 @@ This is an IAM policy template, not a shell command. It covers more than read-on
 access: ClickHouse must write objects and may delete them during merges or table drops.
 See [OCI S3 compatibility and authorization](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi.htm).
 
-## 2. Obtain the repository and configure cluster access
+## 2–4. Configure and deploy
 
-Clone the entire repository into OCI Cloud Shell or another Bash environment. Keep the directory structure intact so the scripts can load `scripts/lib/read-queries.sh`:
+Use the selected kubeconfig context for your OKE cluster. The installer needs three schedulable AMD64 workers with OCI Block Volume CSI, a reachable private Standard bucket, and permission to list objects there using OCI CLI. ClickHouse uses an OCI Customer Secret Key with object read/write/delete access. A bucket shared by installations must keep each installation in its own top-level prefix. Exclude live data from expiration and archive rules.
 
-```bash
-command -v git
-git clone 'https://github.com/Payalsharma2512/clickhouse-oke-object-storage.git'
-cd clickhouse-oke-object-storage/independent-storage
-```
-
-Run all remaining commands from the repository root. If already cloned, skip the
-clone command and change into your existing checkout. Alternatively use GitHub's
-**Code > Download ZIP**, extract it, and open the extracted directory containing
-this README, `scripts/`, `k8s/`, and `oci/`. Git is required only for cloning;
-the ZIP option needs an unzip utility instead. Do not upload a private working
-directory or any filled credential files.
-
-Use Bash 4+, OCI CLI, `kubectl`, `jq`, and the shell utilities below. `column`
-formats the anonymized tables; `tar` is needed only for tar-based source archives; `mktemp`, `tr`, and
-`date` support validation and rehearsal. Git is required **only when cloning** an
-optionally published repository. A locally installed `clickhouse-client` is needed
-only for the optional port-forward example; normal validation uses the client in
-the ClickHouse container.
-
-```bash
-for tool in bash kubectl oci jq column tar mktemp tr date sed grep sort wc seq tee mkdir dirname sleep cat chmod cp rm uname; do
-  command -v "$tool" >/dev/null || { printf 'Missing dependency: %s\n' "$tool"; exit 1; }
-done
-(( BASH_VERSINFO[0] >= 4 )) || { echo 'Bash 4 or newer is required'; exit 1; }
-```
-
-Configure a dedicated kubeconfig, replacing the placeholders privately:
-
-```bash
-export OCI_REGION='<region>'
-export CLUSTER_OCID='<cluster-ocid>'
-mkdir -p "$HOME/.kube"
-export KUBECONFIG="$HOME/.kube/clickhouse-demo"
-oci ce cluster create-kubeconfig \
-  --cluster-id "$CLUSTER_OCID" --file "$KUBECONFIG" \
-  --region "$OCI_REGION" --token-version 2.0.0 \
-  --kube-endpoint PUBLIC_ENDPOINT
-
-# Use the active OCI session and kubeconfig.
-export DEMO_TARGET_FILE=/dev/null
-kubectl get nodes
-kubectl get csinodes -o 'custom-columns=NODE:.metadata.name,DRIVERS:.spec.drivers[*].name'
-```
-
-`kubectl get nodes`, `kubectl config current-context` and
-`kubectl get pods -o wide` are **private setup/diagnostic checks**, not publication
-screenshots. They may reveal private IPs, contexts or infrastructure identifiers.
-Use `scripts/demo.sh` to show worker placement with anonymized aliases.
-
-Use `PUBLIC_ENDPOINT` only for a public API endpoint you can reach. For a private
-endpoint, establish the required Cloud Shell private-network access first and use
-the corresponding `PRIVATE_ENDPOINT` command from Access Cluster. Changing the
-flag alone does not establish connectivity. Do not expose kubeconfig contents,
-cluster identifiers, or raw endpoint errors during screen sharing.
-
-For the new installation, choose a fresh namespace:
-
-```bash
-export NAMESPACE=clickhouse-clean
-export OPERATOR_MODE=install
-```
-
-The scripts reserve `clickhouse-demo` for the existing validated deployment and protect it from deployment
-and write tests. All new-install commands use `clickhouse-clean`; screenshot examples of the existing environment use `clickhouse-demo`. If the cluster already has an operator, `OPERATOR_MODE=reuse`
-uses it without modifying its bundle, provided it already watches the new namespace.
-That validates a fresh workload, not a fresh operator installation. Do not run two
-operators watching the same namespace. See the pinned
-[operator configuration](https://github.com/Altinity/clickhouse-operator/blob/0.26.3/docs/operator_configuration.md).
-
-In reuse mode, `scripts/deploy.sh` checks Deployment `clickhouse-operator` in
-`${OPERATOR_NAMESPACE:-clickhouse-demo}`. If the existing operator is installed
-elsewhere, set its actual namespace before running the deployment script:
-
-```bash
-export OPERATOR_MODE=reuse
-export OPERATOR_NAMESPACE='<existing-operator-namespace>'
-```
-
-`NAMESPACE` remains the new ClickHouse namespace. The existing operator must already
-watch that namespace; the script does not change its watch configuration.
-
-## 3. Prepare one Object Storage bucket and the Secret inputs
-
-Use one Standard-tier bucket. For a new, authorized installation only, this is the
-bucket-creation procedure; skip creation when using an existing suitable bucket:
-
-```bash
-export COMPARTMENT_OCID='<demo-compartment-ocid>'
-export OBJECT_NAMESPACE='<object-storage-namespace>'
-export BUCKET='<demo-bucket-name>'
-oci os bucket create --namespace-name "$OBJECT_NAMESPACE" \
-  --compartment-id "$COMPARTMENT_OCID" --name "$BUCKET" \
-  --storage-tier Standard --public-access-type NoPublicAccess \
-  --region "$OCI_REGION"
-```
-
-Create or obtain an OCI **Customer Secret Key** for the authorized identity. These
-are S3-compatible access/secret keys, not OCI API signing keys. Follow Oracle's
-[Customer Secret Key procedure](https://docs.oracle.com/en-us/iaas/Content/Identity/access/working-with-customer-secret-keys.htm).
-Keep the returned secret private; never paste it into the blog or a recorded terminal.
-
-The endpoint includes the Object Storage namespace, region, bucket, and a fresh
-ClickHouse-owned prefix. All three pods use that bucket and prefix:
-
-```text
-https://<object-storage-namespace>.compat.objectstorage.<region>.oraclecloud.com/<bucket>/clickhouse-clean/
-```
-
-No directory creation is needed in Object Storage. Do not reuse a prefix containing
-another installation's objects. Do not apply lifecycle rules that remove live parts.
-
-
-Prepare the repository's expected input file privately:
+Run these commands from the implementation directory in Bash. Supply the regional S3-compatible **bucket URL**, region, access key and secret key in the private file.
 
 ```bash
 umask 077
-cp oci/object-storage.env.example "$HOME/clickhouse-object-storage.env"
-chmod 600 "$HOME/clickhouse-object-storage.env"
-export OBJECT_STORAGE_ENV_FILE="$HOME/clickhouse-object-storage.env"
-# Edit this file privately, replacing every placeholder before deployment.
-```
-
-Its four required entries are literal `KEY=value` lines with no shell quotes:
-
-```text
-OBJECT_STORAGE_ENDPOINT=https://<object-storage-namespace>.compat.objectstorage.<region>.oraclecloud.com/<bucket>/clickhouse-clean/
-OBJECT_STORAGE_REGION=<region>
-OBJECT_STORAGE_ACCESS_KEY=<customer-secret-key-access-key>
-OBJECT_STORAGE_SECRET_KEY=<customer-secret-key-secret-key>
-```
-
-The endpoint must end in `/$NAMESPACE/`. The script creates the Kubernetes Secret
-named `clickhouse-oci-object-storage` with these entries before deploying ClickHouse.
-Never commit the filled file or include it in the customer archive.
-
-## 4. Review and install the Kubernetes resources
-
-First render the manifests locally, without creating resources:
-
-```bash
+cp oci/object-storage.env.example oci/object-storage.env
+vi oci/object-storage.env
 bash scripts/deploy.sh plan
-ls "build/$NAMESPACE"
+ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
+bash scripts/verify.sh
 ```
 
-`scripts/render.sh` renders namespace, StorageClass, CHI and SQL ConfigMap
-manifests from `k8s/`. It changes the namespace and associated resource names while
-preserving `clickhouse-demo-sql`, which validation expects. It does not render secrets.
+Review the selected context and the three billable 50 GiB volumes before approving apply. The installer generates a random top-level prefix, checks it for existing objects, and records its location in a namespaced ConfigMap. An old input URL with a prefix is accepted for a new installation and gets a fresh prefix. The private input stays local and is ignored by Git. An existing private file can be supplied with `OBJECT_STORAGE_ENV_FILE`.
 
-The source CHI pins ClickHouse to the image digest observed on the working deployment:
+An optional one-command override such as `NAMESPACE=analytics bash scripts/deploy.sh plan` selects a different namespace. Repeat the override for apply. The installer saves the namespace under `build/targets/` for the selected context and API endpoint as soon as it creates the namespace. Later commands reuse it. From another checkout the scripts discover a unique matching ClickHouseInstallation. Discovery requires cluster-wide permission to list that resource. When multiple installations match, or discovery is restricted, pass `NAMESPACE` to the command. Run `bash scripts/target.sh` to print the resolved namespace.
 
-```yaml
-image: docker.io/clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
-```
-
-In install mode, both plan and apply fetch the pinned Altinity 0.26.3 manifest from GitHub using `curl`, verify its SHA-256 with `sha256sum`, and adapt it with `awk`. For offline installs, set `ALTINITY_BUNDLE_FILE` to the original upstream YAML. The same checksum is required. In reuse mode,
-the installer uses the running operator and skips the download.
-
-Only after authorizing the new resources, run:
-
-```bash
-export ALLOW_NEW_RESOURCES=yes
-bash scripts/deploy.sh apply
-```
-
-For full install mode, the script performs this sequence:
-
-1. Validate inputs; refuse an existing namespace or conflicting StorageClass; check CSI.
-2. Refuse pre-existing Altinity CRDs in full install mode.
-3. Create namespace and Object Storage Secret.
-4. Apply the operator bundle server-side, wait for the CHI CRD to be Established,
-   and wait for the operator Deployment rollout.
-5. Create the unique StorageClass, SQL ConfigMap and ClickHouseInstallation.
-6. Wait for exactly three ClickHouse pods, then their Ready conditions.
-7. Assert distinct worker placement and three Bound PVCs mapped to distinct PVs.
+By default the script installs the operator on a clean cluster and selects reuse mode when Altinity CRDs already exist. A reused operator must already watch the new namespace. To use an existing operator that already watches your new namespace, set `OPERATOR_MODE=reuse` for plan and apply. The script finds the operator deployment or accepts `OPERATOR_NAMESPACE` if multiple operators exist. Build and read operations use Bash 4+, kubectl, OCI CLI, jq, OpenSSL, awk, curl, sha256sum and standard shell utilities. Select your kubeconfig context using the OKE console’s **Access cluster** instructions.
 
 ## 5. Understand PVC provisioning and Object Storage configuration
 
@@ -330,9 +171,9 @@ policies are explicit table settings, not an automatic migration rule.
 Verify deployment privately; the customer script below avoids printing addresses:
 
 ```bash
-kubectl get pods -n "$NAMESPACE" -l clickhouse.altinity.com/chi=oke-hot-object-demo
-kubectl get pvc -n "$NAMESPACE"
-kubectl get chi oke-hot-object-demo -n "$NAMESPACE"
+kubectl get pods -n "$(bash scripts/target.sh)" -l clickhouse.altinity.com/chi=oke-hot-object-demo
+kubectl get pvc -n "$(bash scripts/target.sh)"
+kubectl get chi oke-hot-object-demo -n "$(bash scripts/target.sh)"
 bash scripts/validate.sh infrastructure
 ```
 
@@ -342,10 +183,10 @@ The service is ClusterIP. Use `kubectl exec` for the walkthrough; it needs no
 externally exposed ClickHouse endpoint:
 
 ```bash
-POD=$(kubectl get pods -n "$NAMESPACE" \
+POD=$(kubectl get pods -n "$(bash scripts/target.sh)" \
   -l clickhouse.altinity.com/chi=oke-hot-object-demo \
   -o jsonpath='{.items[0].metadata.name}')
-kubectl exec -n "$NAMESPACE" "$POD" -c clickhouse -- \
+kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
   clickhouse-client --readonly 2 --query "SELECT version(), 1 AS healthy"
 bash scripts/validate.sh disks
 ```
@@ -354,7 +195,7 @@ For a local interactive client, use a temporary local-only port-forward in a
 separate terminal, then close it after the walkthrough:
 
 ```bash
-kubectl port-forward -n "$NAMESPACE" "pod/$POD" 9000:9000
+kubectl port-forward -n "$(bash scripts/target.sh)" "pod/$POD" 9000:9000
 # In another terminal with clickhouse-client installed:
 clickhouse-client --host 127.0.0.1 --port 9000
 ```
@@ -374,11 +215,9 @@ of the read-only customer demonstration.
 
 ### Option A: Automated loading
 
-Retain `NAMESPACE=clickhouse-clean` and `DEMO_TARGET_FILE=/dev/null` from setup.
 The smoke test runs first because it recreates `demo.events` on the first pod:
 
 ```bash
-# NAMESPACE must still identify the newly installed environment.
 bash scripts/validate.sh smoke
 BATCHES=2 ROWS_PER_BATCH=100000 bash scripts/validate.sh hot
 bash scripts/validate.sh object-storage
@@ -397,11 +236,11 @@ The following loop opens an interactive client on one pod at a time using the ex
 memory-conscious client options in `scripts/validate.sh`:
 
 ```bash
-for POD in $(kubectl get pods -n "$NAMESPACE" \
+for POD in $(kubectl get pods -n "$(bash scripts/target.sh)" \
   -l clickhouse.altinity.com/chi=oke-hot-object-demo \
   -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'); do
   printf '\nManual load target: %s\n' "$POD"
-  kubectl exec -it -n "$NAMESPACE" "$POD" -c clickhouse -- \
+  kubectl exec -it -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
     clickhouse-client --max_threads 1 --max_insert_threads 1 \
     --max_block_size 8192 --max_insert_block_size 8192 --multiquery
 done
@@ -497,7 +336,7 @@ Use SELECT queries to verify both data and placement. These examples run on one
 pod; the automated summary repeats the checks on all three:
 
 ```bash
-kubectl exec -n "$NAMESPACE" "$POD" -c clickhouse -- \
+kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
   clickhouse-client --readonly 2 --max_threads 1 --multiquery --query "
 SELECT count(), countIf(length(payload) > 0) FROM demo.events;
 SELECT count(), countIf(length(payload) > 0) FROM demo.object_storage_events;
@@ -519,15 +358,11 @@ a cold-read or Object Storage latency benchmark.
 
 ## Customer Demo: End-to-End Validation from OCI Cloud Shell
 
-From the repository root, use the kubeconfig configured in section 2 and select
-the namespace containing the loaded tables. For the existing deployment, run:
+After loading the tables, run the read-only walkthrough from this directory.
 
 ```bash
-NAMESPACE=clickhouse-demo bash scripts/demo.sh
+bash scripts/demo.sh
 ```
-
-For a new installation loaded in section 7, use `NAMESPACE=clickhouse-clean`.
-The script uses the active kubeconfig and runs read-only ClickHouse queries.
 
 ### What the one-command walkthrough verifies
 
@@ -593,11 +428,11 @@ fails rather than silently loading data.
 Useful private diagnostics:
 
 ```bash
-kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp
-kubectl describe pod -n "$NAMESPACE" "$POD"
-kubectl get pvc -n "$NAMESPACE"
-kubectl logs -n "$NAMESPACE" "$POD" -c clickhouse --tail=100
-kubectl exec -n "$NAMESPACE" "$POD" -c clickhouse -- clickhouse-client --query \
+kubectl get events -n "$(bash scripts/target.sh)" --sort-by=.lastTimestamp
+kubectl describe pod -n "$(bash scripts/target.sh)" "$POD"
+kubectl get pvc -n "$(bash scripts/target.sh)"
+kubectl logs -n "$(bash scripts/target.sh)" "$POD" -c clickhouse --tail=100
+kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- clickhouse-client --query \
   "SELECT name, storage_policy FROM system.tables WHERE database='demo'"
 ```
 
@@ -616,8 +451,10 @@ For an independently created disposable namespace only, explicitly select its na
 and inspect the resources first. The guard refuses the protected namespace:
 
 ```bash
-export CLEANUP_NAMESPACE='<disposable-namespace>'
+CLEANUP_NAMESPACE=$(bash scripts/target.sh) || exit 1
 [[ -n "$CLEANUP_NAMESPACE" && "$CLEANUP_NAMESPACE" != clickhouse-demo ]] || exit 1
+read -rp "Type the namespace to approve destructive cleanup: " approval
+[[ "$approval" == "$CLEANUP_NAMESPACE" ]] || exit 1
 kubectl get chi,pods,pvc -n "$CLEANUP_NAMESPACE"
 # DESTRUCTIVE: execute only after reviewing the targets above.
 kubectl delete chi oke-hot-object-demo -n "$CLEANUP_NAMESPACE" --wait=true

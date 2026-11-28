@@ -6,6 +6,13 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/kubectl" <<'MOCK'
 #!/usr/bin/env bash
+if [[ "$*" == 'config current-context' ]]; then echo offline; exit; fi
+[[ $1 == --context=offline ]] || exit 91
+shift
+if [[ "$*" == 'config view --minify -o jsonpath='* ]]; then echo https://offline.invalid; exit; fi
+if [[ "$*" == 'get clickhouseinstallations.clickhouse.altinity.com -A -o json' ]]; then
+  echo '{"items":[{"metadata":{"name":"oke-hot-object-demo","namespace":"offline-discovered"}}]}'; exit
+fi
 case "${SCENARIO}" in
   api-error) exit 9 ;;
   empty) exit 0 ;;

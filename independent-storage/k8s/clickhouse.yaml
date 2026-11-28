@@ -2,7 +2,7 @@ apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseInstallation
 metadata:
   name: oke-hot-object-demo
-  namespace: clickhouse-demo
+  namespace: INSTALL_NAMESPACE
 spec:
   configuration:
     clusters:
@@ -69,7 +69,7 @@ spec:
   templates:
     serviceTemplates:
       - name: clickhouse-service
-        generateName: clickhouse-demo
+        generateName: INSTALL_NAMESPACE
         spec:
           type: ClusterIP
           ports:
@@ -112,7 +112,7 @@ spec:
       - name: hot-data
         reclaimPolicy: Delete
         spec:
-          storageClassName: oci-bv-clickhouse-demo
+          storageClassName: oci-bv-INSTALL_NAMESPACE
           accessModes:
             - ReadWriteOnce
           resources:

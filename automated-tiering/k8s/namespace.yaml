@@ -1,4 +1,4 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: clickhouse-tiering
+  name: INSTALL_NAMESPACE

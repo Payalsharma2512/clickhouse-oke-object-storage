@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: clickhouse-demo-sql
-  namespace: clickhouse-demo
+  namespace: INSTALL_NAMESPACE
 data:
   smoke.sql: |
     CREATE DATABASE IF NOT EXISTS demo;

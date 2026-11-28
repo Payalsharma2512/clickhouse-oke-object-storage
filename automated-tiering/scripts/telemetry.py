@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -14,7 +15,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-NS = "clickhouse-tiering"
+NS = os.environ["NAMESPACE"]
+KUBECTL = ["kubectl", "--context", os.environ["TARGET_CONTEXT"]]
 DB = "demo.telemetry"
 DISK = "oci_object_storage"
 LOCAL = build_opener(ProxyHandler({}))
@@ -25,7 +27,7 @@ def cli(*args):
 
 
 def kube(*args):
-    return cli("kubectl", "-n", NS, *args, "-o", "json")
+    return cli(*KUBECTL, "-n", NS, *args, "-o", "json")
 
 
 def require(ok, message):
@@ -69,7 +71,7 @@ def health():
 
 @contextlib.contextmanager
 def connection(pod):
-    with subprocess.Popen(["kubectl", "-n", NS, "port-forward", "--address", "127.0.0.1",
+    with subprocess.Popen([*KUBECTL, "-n", NS, "port-forward", "--address", "127.0.0.1",
                            "pod/" + pod, ":8123"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, bufsize=1) as proc:
         lines = Queue()
@@ -211,8 +213,9 @@ def execute(args):
                 print(f"Shard {i}  {'historical' if cohort else 'recent'} batch  {state}  checksum {signature(url,run,cohort)}")
         print("Telemetry records from the same table")
         show_records(urls,run)
-        bucket=kube("get","configmap","tiering-bucket")["data"]["bucket"]
-        objects=cli("oci","os","object","list","--bucket-name",bucket,"--prefix","clickhouse-tiering/","--limit","1")
+        target = kube("get", "configmap", "tiering-bucket")["data"]
+        location = ["--namespace-name", target["objectNamespace"], "--region", target["region"]] if "objectNamespace" in target else []
+        objects=cli("oci","os","object","list","--bucket-name",target["bucket"],*location,"--prefix",target.get("prefix", "clickhouse-tiering/"),"--limit","1")
         require(objects.get("data"), "No ClickHouse-managed object found beneath the bucket prefix")
         print("Dedicated bucket prefix contains ClickHouse objects.")
         print("Read-only inspection passed." if args.read_only else "End-to-end validation passed: 60,000 rows, payloads, placement and historical checksums verified.")
