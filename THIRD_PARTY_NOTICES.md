@@ -1,0 +1,2 @@
+The deployment uses the Altinity Kubernetes Operator for ClickHouse 0.26.3, copyright Altinity Inc. and contributors. The upstream Apache 2.0 license is in LICENSES. The deployment downloads the pinned upstream bundle and adapts namespaces, RBAC, image references and pull policies. The manifests and operator rendering build on the [first ClickHouse on OKE demonstration](https://github.com/Payalsharma2512/clickhouse-oke-object-storage).
+The source project is copyright 2026 Payal Sharma. Its MIT license for reused material is preserved in LICENSES/first-demo-MIT.txt.
