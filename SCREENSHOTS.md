@@ -4,15 +4,14 @@ Figures 1 and 4 are diagrams, Figure 7 is an OCI Console capture, and the other 
 
 ## Prepare two Cloud Shell terminals
 
-Use two Bash terminals on the same Cloud Shell machine in Ashburn. In both, enter the repository and select the OCI-generated kubeconfig for the dedicated cluster. For Payal’s existing validated session directory, the exact commands are:
+Use two Bash terminals on the same Cloud Shell machine in Ashburn. In both terminals, configure the dedicated cluster using its OCI **Access cluster** instructions and enter the cloned repository root. For the default clone location:
 
 ```bash
-cd "$HOME/clickhouse-tiering-run.GOmZp2Rx/clickhouse-oke-hot-cold-tiering" &&
-export KUBECONFIG="$PWD/../kubeconfig"
+cd "$HOME/clickhouse-oke-hot-cold-tiering"
 export OCI_CLI_REGION=us-ashburn-1
 ```
 
-For your own checkout, use its root and the dedicated cluster kubeconfig from OKE **Access cluster**. Do not display kubeconfig or secret contents. The demo authenticates to OCI and Kubernetes using the Cloud Shell identity. The manifest sets an empty password for the loopback-only ClickHouse `default` user. Limit Kubernetes pod port-forward permission to trusted identities.
+The demo authenticates to OCI and Kubernetes using the Cloud Shell identity. The manifest sets an empty password for the loopback-only ClickHouse `default` user. Limit Kubernetes pod port-forward permission to trusted identities.
 
 In **terminal B**, open three loopback HTTP forwards. This is the connection path used by `scripts/telemetry.py`. Fixed local ports make it easy to select a particular shard. Use a fresh terminal B with these ports free. Wait for each tunnel to report ready.
 
@@ -48,7 +47,7 @@ For comparison with the article’s existing rows and checksums, use `RUN_ID=179
 
 *ClickHouse on Enhanced OKE with dedicated Block Volumes and shared OCI Object Storage, using a combined hot-to-cold storage policy.*
 
-Section 1. Insert the architecture artwork. The repository source image is `diagrams/architecture.png`; the editorial slot names its WebP export `part2-storage-architecture.webp`.
+Section 1, above the Figure 1 caption. Use `diagrams/architecture.png`. The editable source is `diagrams/architecture.svg`.
 
 ## Figure 2. Deployment health
 
@@ -83,7 +82,7 @@ SQL
 
 *Automatic TTL-based movement from OCI Block Volume to OCI Object Storage while maintaining SQL access through the same ClickHouse table.*
 
-Section 7. Insert the lifecycle artwork. The repository source image is `diagrams/lifecycle.png`; the editorial slot names its WebP export `part2-data-lifecycle.webp`.
+Section 7, above the Figure 4 caption. Use the existing `diagrams/lifecycle.png`.
 
 ## Figure 5. Automatic movement
 
@@ -130,10 +129,12 @@ done
 
 *ClickHouse-managed objects in OCI Object Storage.*
 
-Section 9. Save as `07-object-storage.png`. In the Ashburn OCI Console, open **Storage → Buckets → the dedicated private Standard bucket → Objects → clickhouse-tiering/**. Open a populated subdirectory to show ClickHouse-managed objects. The deployment also uses the following lookup to identify the correct bucket:
+Section 9. Save as `07-object-storage.png`. In the Ashburn OCI Console, open **Storage → Buckets → the dedicated private Standard bucket → Objects → clickhouse-tiering/**. Open a populated subdirectory to show ClickHouse-managed objects. Identify the configured bucket and display genuine objects under the dedicated prefix in Cloud Shell. For the Console figure, open that same bucket and prefix:
 
 ```bash
-kubectl -n clickhouse-tiering get configmap tiering-bucket -o jsonpath='{.data.bucket}{"\n"}'
+bucket=$(kubectl -n clickhouse-tiering get configmap tiering-bucket -o jsonpath='{.data.bucket}')
+oci os object list --bucket-name "$bucket" --prefix clickhouse-tiering/ --limit 10 \
+  --query 'data[].{Object:name,Bytes:size}' --output table
 ```
 
 ## Figure 8. Telemetry records
@@ -203,7 +204,7 @@ done
 
 Each shard should return 10,000 rows, IDs and nonempty payloads. Compare each shard with itself. The recorded historical checksums for the article’s run were `8777004512808054402`, `7129495065173628694` and `3202747454594178514` on shards 1, 2 and 3 respectively, both before and after movement.
 
-Capture terminal A’s final validation line following the 60,000-row total and bucket check. To inspect that same completed run, use the printed ID in terminal A:
+Capture terminal A’s final validation line following the 60,000-row total and bucket check. Preserve the original username and prompt. In the article, place each manual capture immediately above its numbered caption. To inspect that same completed run, use the printed ID in terminal A:
 
 ```bash
 read -rp 'Completed run ID: ' RUN_ID

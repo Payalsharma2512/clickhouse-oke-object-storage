@@ -1,14 +1,10 @@
 # Automating Hot-to-Cold Storage Tiering with ClickHouse on Oracle Kubernetes Engine
 
-What if your analytical database could automatically move historical data to Object Storage while keeping recent data on Block Volume, without changing how applications query it?
+By Payal Sharma
 
-As telemetry and analytical datasets grow, managing data placement becomes increasingly important for storage capacity, retention, and operational efficiency.
+Recent telemetry powers live dashboards. Historical events help explain when a fault began. ClickHouse can keep both available through the same SQL table while moving older data off Block Volume.
 
-In our previous article, *Deploying ClickHouse on Oracle Kubernetes Engine with OCI Block Volume and Object Storage*, we demonstrated how ClickHouse integrates with both Oracle Cloud Infrastructure (OCI) storage services using independent storage policies.
-
-In this tutorial, we extend that architecture using a combined storage policy and native Time to Live (TTL) rules. ClickHouse initially writes telemetry to OCI Block Volume and automatically moves eligible data parts to OCI Object Storage.
-
-Using 60,000 synthetic telemetry records, we demonstrate automatic data movement, SQL queries across both storage tiers, and data integrity verification.
+Part 1 used independent storage policies for separate tables. In Part 2, a movement TTL governs where ClickHouse stores each part of `demo.telemetry`.
 
 ## 1. Solution Architecture
 
@@ -16,7 +12,7 @@ The architecture consists of three independent ClickHouse shards, each with one 
 
 The Altinity ClickHouse Operator manages the deployment. Each ClickHouse pod uses a dedicated 50 GiB OCI Block Volume and accesses a shared private OCI Object Storage bucket.
 
-**[Insert part2-storage-architecture.webp]**
+![One MergeTree table per shard uses a combined policy for hot writes and automatic TTL moves.](diagrams/architecture.png)
 
 *Figure 1. ClickHouse on Enhanced OKE with dedicated Block Volumes and shared OCI Object Storage, using a combined hot-to-cold storage policy.*
 
@@ -31,9 +27,9 @@ Local metadata for object-backed data remains on each pod's persistent Block Vol
 
 ## 2. Prerequisites
 
-- An existing OKE cluster with three schedulable AMD64 workers and OCI Block Volume CSI driver support.
+- An active Enhanced OKE cluster named `clickhouse-tiering-oke` running Kubernetes `v1.36.4`, with three Ready AMD64 workers and the OCI Block Volume CSI driver. The repository scripts check these values.
 - Sufficient quota and attachment capacity for three 50 GiB Block Volumes.
-- A private Standard-tier OCI Object Storage bucket and Customer Secret Keys with the required object access permissions.
+- A private Standard-tier OCI Object Storage bucket in the cluster’s compartment and an OCI Customer Secret Key pair for object access.
 - OCI Cloud Shell with OCI CLI, kubectl, Git, and the dependencies documented in the repository README.
 - Appropriate OCI IAM and Kubernetes RBAC permissions for deployment, storage provisioning, resource inspection, and pod port-forwarding.
 - Network connectivity to container image registries, the Kubernetes API, GitHub, and the regional Object Storage endpoint.
@@ -59,15 +55,14 @@ Clone the complete repository:
 
 ```bash
 git clone https://github.com/Payalsharma2512/clickhouse-oke-hot-cold-tiering.git
-
 cd clickhouse-oke-hot-cold-tiering
 ```
 
-Run subsequent Bash commands from the repository root in OCI Cloud Shell, with `kubectl` configured to access the target OKE cluster.
+Run subsequent Bash commands from the repository root in OCI Cloud Shell, using the OCI-generated kubeconfig from **Access cluster** for the dedicated cluster.
 
 ## 4. Configure OCI Object Storage
 
-Create a private OCI Object Storage bucket using the Standard storage tier.
+Use the private Standard bucket from the prerequisites.
 
 Generate OCI Customer Secret Keys for an identity with permission to list, read, create, overwrite, and delete objects.
 
@@ -75,11 +70,8 @@ Create a private configuration file:
 
 ```bash
 umask 077
-
 export OBJECT_STORAGE_ENV_FILE="$(mktemp)"
-
 cp oci/object-storage.env.example "$OBJECT_STORAGE_ENV_FILE"
-
 vi "$OBJECT_STORAGE_ENV_FILE"
 ```
 
@@ -94,7 +86,7 @@ OBJECT_STORAGE_SECRET_KEY=<secret-key>
 
 Use an unused, dedicated Object Storage prefix and exclude active ClickHouse-managed objects from expiration and archival rules.
 
-The deployment passes the Object Storage credentials to ClickHouse through a Kubernetes Secret. Restrict access to Secrets and pod port-forwarding, and keep credential files out of source control.
+The deployment passes the Object Storage credentials to ClickHouse through a Kubernetes Secret. Keep credential files out of source control and restrict access to Kubernetes Secrets. The demo uses the ClickHouse `default` user with an empty password restricted to loopback connections. Grant pod port-forward permission only to trusted identities.
 
 ## 5. Deploy ClickHouse on OKE
 
@@ -110,13 +102,10 @@ Verify the deployment:
 
 ```bash
 kubectl get pods -n clickhouse-tiering
-
 kubectl get pvc -n clickhouse-tiering
 ```
 
 Confirm that all three ClickHouse instances are Ready and their persistent volume claims are Bound.
-
-**[Insert deployment health screenshot]**
 
 *Figure 2. Three ClickHouse shards running on separate OKE workers with dedicated persistent storage.*
 
@@ -145,10 +134,6 @@ Two settings control movement behavior in this demonstration:
 
 - `move_factor=0`: Disables movement triggered by low free space.
 - `perform_ttl_move_on_insert=0`: Defers TTL-based movement to background processing rather than writing eligible data directly to the cold volume during insertion.
-
-These settings allow us to observe the initial hot-storage placement and subsequent automatic movement to Object Storage.
-
-**[Insert combined storage policy screenshot]**
 
 *Figure 3. The combined ClickHouse storage policy defines the hot and cold storage volumes.*
 
@@ -185,7 +170,7 @@ The partition key separates each demonstration run and telemetry batch, allowing
 
 The five-minute TTL makes automatic movement observable within a single session. Production TTL intervals and partitioning strategies should reflect workload requirements.
 
-**[Insert part2-data-lifecycle.webp]**
+![ClickHouse telemetry ingestion, background movement and queries across both tiers.](diagrams/lifecycle.png)
 
 *Figure 4. Automatic TTL-based movement from OCI Block Volume to OCI Object Storage while maintaining SQL access through the same ClickHouse table.*
 
@@ -195,9 +180,7 @@ Run the lifecycle demonstration from OCI Cloud Shell:
 
 ```bash
 set -o pipefail
-
 export LOG="$HOME/tiering-demo.log"
-
 bash scripts/demo.sh | tee "$LOG"
 ```
 
@@ -289,15 +272,13 @@ ORDER BY event_time DESC
 LIMIT 3;
 ```
 
-**[Insert automatic movement screenshot]**
-
 *Figure 5. Recorded ClickHouse movement events confirm automatic migration of historical telemetry from OCI Block Volume to OCI Object Storage.*
 
 ## 9. Verify Both Storage Tiers
 
 After the historical batch moves to Object Storage, the script inserts another 10,000 recent records on each shard into the same `demo.telemetry` table.
 
-The observed storage placement is:
+During the mixed-tier observation, the active parts contained the following row counts.
 
 | Shard | Recent rows on Block Volume | Historical rows on Object Storage |
 |---|---:|---:|
@@ -306,15 +287,11 @@ The observed storage placement is:
 | Shard 3 | 10,000 | 10,000 |
 | **Total** | **30,000** | **30,000** |
 
-**[Insert mixed-tier placement screenshot]**
-
 *Figure 6. Recent and historical parts of the same ClickHouse table reside on different storage tiers.*
 
 The recent batch is subject to the same five-minute TTL and becomes eligible for movement later. The mixed-tier result captures the observed state after the second insertion.
 
 You can view the objects created by ClickHouse in the OCI Console under the configured Object Storage bucket prefix.
-
-**[Insert OCI Object Storage screenshot]**
 
 *Figure 7. ClickHouse-managed objects in OCI Object Storage.*
 
@@ -351,8 +328,6 @@ The following records were returned from shard 1:
 | Metric | request_latency_ms | request_latency_ms |
 | Value | 0.5 | 0.5 |
 | Severity | warn | warn |
-
-**[Insert telemetry records screenshot]**
 
 *Figure 8. SQL queries return individual telemetry records from both storage tiers.*
 
@@ -405,8 +380,6 @@ The validation compares row counts, distinct event identifiers, nonempty payload
 
 All three historical checksums matched. Each shard also retained 10,000 distinct historical event IDs and 10,000 nonempty historical payloads.
 
-**[Insert final validation screenshot]**
-
 *Figure 9. End-to-end validation confirms successful data movement, query results, and historical data integrity.*
 
 ### Read-only validation
@@ -415,7 +388,6 @@ To inspect a completed run without inserting additional data, provide the run ID
 
 ```bash
 read -rp 'Completed run ID: ' RUN_ID
-
 bash scripts/demo.sh --read-only --run-id "$RUN_ID"
 ```
 
@@ -433,11 +405,7 @@ The read-only inspection reports the current storage placement and validates the
 | End-to-end Cloud Shell validation | Passed |
 | Read-only inspection | Passed |
 
-ClickHouse on OKE can automatically manage data placement between OCI Block Volume and OCI Object Storage using native storage policies and TTL rules.
-
-For analytical and observability workloads, this architecture provides a foundation for automated historical data management, flexible retention strategies, and potential optimization of Block Volume capacity while maintaining a consistent SQL interface.
-
-Production storage sizing should account for ingestion rates, query patterns, background processing, local metadata, and Object Storage operations.
+Choose the hot interval according to how long recent events need block storage. Size each block volume for that working set, background operations and the local metadata ClickHouse uses to read historical parts from Object Storage.
 
 ## 13. Cleanup
 
@@ -445,58 +413,34 @@ Cleanup is destructive. Before removing the deployment, back up persistent Click
 
 Deleting PersistentVolumeClaims can delete their backing OCI Block Volumes. Removing local metadata can make the corresponding object-backed data unusable.
 
-Follow the cleanup instructions in the accompanying repository README to remove the dedicated resources while preserving shared infrastructure.
-
-The teardown procedure has not been exercised on this environment.
+Use the [repository cleanup instructions](README.md#cleanup) to identify the dedicated resources and preserve the shared VCN and subnets.
 
 ## References
 
 ### Oracle Cloud Infrastructure
 
-Oracle Kubernetes Engine (OKE)
+- [Oracle Kubernetes Engine (OKE)](https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengoverview.htm)
 
-https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengoverview.htm
+- [OCI Persistent Storage for OKE](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingpersistentvolumeclaim.htm)
 
-OCI Persistent Storage for OKE
+- [OCI Block Volume CSI Provisioning](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingpersistentvolumeclaim_topic-Provisioning_PVCs_on_BV.htm)
 
-https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingpersistentvolumeclaim.htm
+- [OCI Object Storage Amazon S3 Compatibility API](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi.htm)
 
-OCI Block Volume CSI Provisioning
-
-https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingpersistentvolumeclaim_topic-Provisioning_PVCs_on_BV.htm
-
-OCI Object Storage Amazon S3 Compatibility API
-
-https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi.htm
-
-Managing Customer Secret Keys
-
-https://docs.oracle.com/en-us/iaas/Content/Identity/access/working-with-customer-secret-keys.htm
+- [Managing Customer Secret Keys](https://docs.oracle.com/en-us/iaas/Content/Identity/access/working-with-customer-secret-keys.htm)
 
 ### ClickHouse and Altinity
 
-Altinity ClickHouse Operator
+- [Altinity ClickHouse Operator](https://github.com/Altinity/clickhouse-operator)
 
-https://github.com/Altinity/clickhouse-operator
+- [ClickHouse MergeTree Storage Policies and TTL](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree)
 
-ClickHouse MergeTree Storage Policies and TTL
+- [ClickHouse Storage Configuration](https://clickhouse.com/docs/operations/storing-data)
 
-https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree
+- [ClickHouse system.parts](https://clickhouse.com/docs/reference/system-tables/parts)
 
-ClickHouse Storage Configuration
-
-https://clickhouse.com/docs/operations/storing-data
-
-ClickHouse system.parts
-
-https://clickhouse.com/docs/reference/system-tables/parts
-
-ClickHouse system.part_log
-
-https://clickhouse.com/docs/reference/system-tables/part_log
+- [ClickHouse system.part_log](https://clickhouse.com/docs/reference/system-tables/part_log)
 
 ### Related Implementation
 
-ClickHouse on OKE with OCI Block Volume and Object Storage
-
-https://github.com/Payalsharma2512/clickhouse-oke-object-storage
+- [ClickHouse on OKE with OCI Block Volume and Object Storage](https://github.com/Payalsharma2512/clickhouse-oke-object-storage)
