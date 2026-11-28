@@ -15,8 +15,6 @@ cd clickhouse-oke-object-storage
 
 From the clone root, enter **one** implementation directory and follow its README. Each has its own deployment target, prerequisites and credential inputs. Existing independent-storage commands also work from the repository root.
 
-[Read the technical tutorial](BLOG.md) · [View the architecture](diagrams/architecture.svg) · [Figure inventory and screenshot commands](SCREENSHOTS.md)
-
 <a id="destructive-cleanup--new-disposable-installations-only"></a>
 
 **Cleanup.** Check the target environment and backups before removing volumes or objects. [Independent-storage cleanup](independent-storage/README.md#destructive-cleanup--new-disposable-installations-only) · [Tiering cleanup](automated-tiering/README.md#cleanup)
