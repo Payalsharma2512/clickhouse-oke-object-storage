@@ -1,0 +1,5 @@
+*.env
+*.kubeconfig
+__pycache__/
+*.log
+build/

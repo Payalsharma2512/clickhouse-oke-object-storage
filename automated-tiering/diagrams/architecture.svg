@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" role="img" aria-labelledby="title description">
+  <title id="title">One ClickHouse table across two storage tiers</title>
+  <desc id="description">On each of three independent OKE shards, a MergeTree table writes new parts to a dedicated block volume. ClickHouse moves eligible parts to a private Standard bucket under the same policy. SQL addresses the same local table throughout.</desc>
+  <defs>
+    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#357563"/></marker>
+    <marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#ac5723"/></marker>
+    <style>text{font-family:Arial,sans-serif;fill:#183340}.title{font-size:50px;font-weight:700}.head{font-size:32px;font-weight:700}.body{font-size:23px}.label{font-size:18px;font-weight:700;letter-spacing:1px}.mono{font-family:Consolas,monospace}</style>
+  </defs>
+  <rect width="1440" height="760" fill="#f7f9f9"/>
+  <path d="M54 48h49" stroke="#c74634" stroke-width="6" stroke-linecap="round"/>
+  <text x="117" y="55" class="label">ORACLE CLOUD INFRASTRUCTURE</text>
+  <text x="50" y="126" class="title">One ClickHouse table across two storage tiers</text>
+  <text x="52" y="171" class="body">On each shard, SQL reads recent and historical telemetry through the same MergeTree table.</text>
+  <rect x="52" y="222" width="485" height="380" rx="15" fill="#173d49"/>
+  <g style="fill:white"><text x="84" y="271" class="label" style="fill:#afe0d5">CLICKHOUSE  /  EACH SHARD</text>
+  <text x="82" y="337" class="mono" style="font-size:44px;font-weight:bold;fill:white">demo.telemetry</text>
+  <text x="84" y="382" class="body" style="fill:white">INSERT and SELECT use this table.</text>
+  <path d="M84 420h421" stroke="#65858c"/>
+  <text x="84" y="467" class="label" style="fill:#afe0d5">COMBINED STORAGE POLICY</text>
+  <text x="82" y="521" class="mono" style="font-size:35px;fill:white">hot_cold_policy</text>
+  <text x="84" y="567" class="body" style="fill:#deebea">ClickHouse controls both disks.</text></g>
+  <path d="M537 320H878" fill="none" stroke="#357563" stroke-width="4" marker-end="url(#green)"/>
+  <text x="564" y="294" class="body" style="fill:#286450">Write new parts</text>
+  <path d="M537 515H878" fill="none" stroke="#ac5723" stroke-width="4" marker-end="url(#orange)"/>
+  <text x="564" y="488" class="body" style="fill:#884516">Move TTL-eligible parts</text>
+  <text x="564" y="551" style="font-size:20px">Background move after the</text>
+  <text x="564" y="578" style="font-size:20px">five-minute age threshold</text>
+  <rect x="888" y="222" width="500" height="177" rx="15" fill="#edf5f0" stroke="#aacbbb" stroke-width="2"/>
+  <text x="918" y="258" class="label" style="fill:#286450">HOT DISK  /  hot</text>
+  <text x="918" y="303" class="head">OCI Block Volume</text>
+  <text x="918" y="342" class="body">50 GiB per shard for recent parts</text>
+  <text x="918" y="373" class="body">and persistent object metadata.</text>
+  <rect x="888" y="425" width="500" height="177" rx="15" fill="#fff3e6" stroke="#dfb68e" stroke-width="2"/>
+  <text x="918" y="461" class="label" style="fill:#884516">COLD DISK  /  oci_object_storage</text>
+  <text x="918" y="506" class="head">OCI Object Storage</text>
+  <text x="918" y="545" class="body">Shared private Standard bucket.</text>
+  <text x="918" y="576" class="body">Historical parts stay online.</text>
+  <path d="M52 646h1336" stroke="#c1d0d3" stroke-width="2"/>
+  <text x="52" y="690" class="label">ENHANCED OKE</text>
+  <text x="258" y="690" class="body">3 workers  ·  3 independent shards  ·  1 replica per shard</text>
+  <text x="52" y="731" style="font-size:20px">SQL access from OCI Cloud Shell uses a loopback port-forward to each ClickHouse pod on HTTP port 8123.</text>
+</svg>
