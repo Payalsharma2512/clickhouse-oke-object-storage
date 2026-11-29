@@ -6,11 +6,12 @@ valid_namespace() {
   [[ $1 =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ && ${#1} -le 40 ]] ||
     target_error "Expected a DNS-label namespace of 1-40 characters."
 }
+default_independent_namespace=clickhouse-clean
 
 resolve_target() {
   local action=$1 implementation=$2 default chi server key matches
   case "$implementation" in
-    independent-storage) default=clickhouse-clean; chi=oke-hot-object-demo ;;
+    independent-storage) default=$default_independent_namespace; chi=oke-hot-object-demo ;;
     automated-tiering) default=clickhouse-tiering; chi=telemetry ;;
     *) target_error "Unknown implementation." ;;
   esac

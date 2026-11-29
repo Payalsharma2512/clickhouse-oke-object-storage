@@ -15,7 +15,12 @@ else
   curl -fsSL --retry 2 -o "$work/upstream.yaml" https://raw.githubusercontent.com/Altinity/clickhouse-operator/0.26.3/deploy/operator/clickhouse-operator-install-bundle.yaml
 fi
 (cd "$work" && echo 'be2463c884b04376c7f1fe211b2fba60a0d13a9585911e9b25147b90d6a4e952  upstream.yaml' | sha256sum -c --status -)
-awk -v ns="$NAMESPACE" -f scripts/render-operator.awk "$work/upstream.yaml" >"$dir/operator.yaml"
+if [[ -n ${INDEPENDENT_STORAGE_NAMESPACE:-} ]]; then
+  valid_namespace "$INDEPENDENT_STORAGE_NAMESPACE"
+  [[ $INDEPENDENT_STORAGE_NAMESPACE != "$NAMESPACE" && $INDEPENDENT_STORAGE_NAMESPACE != clickhouse-demo ]] ||
+    target_error "Select a distinct, unprotected independent-storage namespace."
+fi
+awk -v ns="$NAMESPACE" -v second="${INDEPENDENT_STORAGE_NAMESPACE:-}" -f scripts/render-operator.awk "$work/upstream.yaml" >"$dir/operator.yaml"
 for manifest in namespace storageclasses clickhouse; do
   sed "s/INSTALL_NAMESPACE/$NAMESPACE/g" "k8s/$manifest.yaml" > "$dir/$manifest.yaml"
 done

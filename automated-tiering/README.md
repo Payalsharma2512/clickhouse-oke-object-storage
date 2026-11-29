@@ -4,6 +4,8 @@ Insert telemetry into one MergeTree table on each of three independent shards. N
 
 ## Deployment
 
+For all three scenarios on one clean cluster, install this implementation first with the two-namespace operator scope described in the [combined deployment instructions](../README.md#run-all-three-scenarios-on-one-dedicated-cluster). Set `WITH_INDEPENDENT_STORAGE=yes` for both plan and apply. The installer selects the default independent-storage namespace automatically. To use a custom second namespace, set `INDEPENDENT_STORAGE_NAMESPACE` and select the matching optional override in the independent installer. Both namespace names must be distinct and unused. The independent installer subsequently reuses the operator. Keep that operator and its namespace while either installation depends on it.
+
 Use the selected kubeconfig context for your OKE cluster. The installer needs three schedulable AMD64 workers with OCI Block Volume CSI, a reachable private Standard bucket, and permission to list objects there using OCI CLI. ClickHouse uses an OCI Customer Secret Key with object read/write/delete access. A bucket shared by installations must keep each installation in its own top-level prefix. Exclude live data from expiration and archive rules.
 
 Run these commands from the implementation directory in Bash. Supply the regional S3-compatible **bucket URL**, region, access key and secret key in the private file.
@@ -31,6 +33,8 @@ bash scripts/demo.sh
 
 This command **writes data**. It creates the database and table if needed and appends two synthetic batches per shard with a new run ID. Earlier runs are retained. The first batch must start entirely on the hot disk. The script measures its row count, distinct IDs, nonempty payloads and checksum on each shard, then polls for all its active parts to move to the object disk. Only then does it insert the recent batch. It queries both cohorts and sums per-shard counts on the client. A live run times out if movement takes more than 20 minutes after initial verification.
 
+Each shard must also report a successful cold-disk `MovePart` event for that run's historical partition in `system.part_log`. The script waits up to one minute for the log to flush before starting the recent batch. The live log preserves the mixed-tier observation after the recent batch becomes eligible for movement.
+
 The partition key separates demonstration runs and cohorts so a background merge cannot combine the two batches. This intentionally small demonstration partitioning scheme is intended for a bounded number of runs. Choose a production partitioning strategy for the workload and retention period. Neither the table TTL nor the demo script deletes telemetry.
 
 ```bash
@@ -43,5 +47,7 @@ bash scripts/demo.sh --read-only --run-id "$RUN_ID"
 Read-only inspection reports actual disk placement. Both batches can be cold five minutes after the second insert. Run the write demonstration again for a fresh mixed-tier observation window. A run interrupted after insertion may retain a partial cohort; use a completed run ID when inspecting it.
 
 ## Cleanup
+
+`bash scripts/cleanup.sh` prints the selected namespace, its StorageClass, bucket, prefix and volume handles. It exits with status 2 after discovery because deletion is disabled.
 
 Run `bash scripts/cleanup.sh` to identify the target. Automatic cleanup is disabled. For an explicitly approved teardown, first identify the dedicated cluster, node pool, three volume handles, namespace, bucket and prefix. Back up both local metadata and corresponding objects if the data must be recovered. Deleting the ClickHouse installation and its claims can delete the data volumes. Verify their OCI state. Review the dedicated bucket contents and remove them only when authorized, then remove the bucket. Remove the managed pool and its boot volumes and the dedicated control plane after workload cleanup. Preserve the shared VCN and subnets. This project's teardown sequence has not been executed.

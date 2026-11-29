@@ -15,6 +15,10 @@ BEGIN {
     for (i = 1; i <= lines; i++) {
         if (line[i] !~ /# metadata.namespace:/)
             gsub(/kube-system/, ns, line[i])
+        if (second != "" && line[i] == "      namespaces: []") {
+            line[i] = "      namespaces: [\"^" ns "$\", \"^" second "$\"]"
+            scopes++
+        }
         sub(/image: altinity\//, "image: docker.io/altinity/", line[i])
         sub(/imagePullPolicy: Always/, "imagePullPolicy: IfNotPresent", line[i])
         sub(/_PULL_POLICY=Always/, "_PULL_POLICY=IfNotPresent", line[i])
@@ -22,3 +26,4 @@ BEGIN {
         printf "%s%s", (i == 1 ? "" : "\n"), line[i]
     }
 }
+END { if (second != "" && scopes != 1) exit 1 }

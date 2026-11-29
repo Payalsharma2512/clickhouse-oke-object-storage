@@ -1,6 +1,6 @@
 # ClickHouse storage on Oracle Kubernetes Engine
 
-Choose a table’s storage destination or let ClickHouse move older telemetry parts while SQL continues to read the same table. These examples were validated on two separate OKE deployments.
+Choose a table’s storage destination or let ClickHouse move older telemetry parts while SQL continues to read the same table. Both implementations can share one Enhanced OKE cluster and one Altinity operator.
 
 | Scenario | Table and policy | Implementation |
 |---|---|---|
@@ -17,7 +17,9 @@ From the clone root, enter **one** implementation directory and follow its READM
 
 Both implementations use the selected Kubernetes context. New installations save their namespace locally and their bucket and prefix in a namespaced ConfigMap. The root scripts forward to independent storage and use its saved target. The root `k8s/` files retain the original manifest names for existing consumers. Use the deployment script to render manifests for a new installation.
 
-From either implementation directory, configure the four values and deploy to the selected Kubernetes context.
+Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Select the cluster using the OCI Console's **Access cluster** instructions. Confirm three Ready AMD64 workers, OCI Block Volume CSI, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair.
+
+From either implementation directory, configure the four values and deploy to the selected Kubernetes context. For a permanent cluster hosting both implementations, use the combined deployment sequence below for the first install.
 
 ```bash
 umask 077
@@ -29,6 +31,30 @@ bash scripts/verify.sh
 ```
 
 Infrastructure verification is read-only and works before loading data. In `independent-storage`, run `bash scripts/rehearse.sh` once to load the example tables, then `bash scripts/demo.sh` to inspect them. In `automated-tiering`, run `bash scripts/demo.sh` to insert telemetry and observe TTL movement, then `bash scripts/demo.sh --read-only` to inspect a completed run.
+
+### Run all three scenarios on one dedicated cluster
+
+Start with a clean Enhanced OKE cluster and three schedulable AMD64 workers. Allow capacity for two ClickHouse pods per worker, the operator, system pods, and six 50 GiB Balanced data volumes. With OCI VCN-native pod networking, check the available private IPs against the pool's configured maximum pods per node. OKE preallocates pod addresses. A dedicated private pod subnet avoids competing with existing pools for those addresses. Verify all three workers are Ready before deployment.
+
+Configure the private Object Storage input in each implementation directory. Both can use the same Standard bucket. Each installation allocates its own prefix.
+
+Deploy **automated-tiering first**. From that directory, run the following commands to install one operator that watches both demonstration namespaces.
+
+```bash
+WITH_INDEPENDENT_STORAGE=yes bash scripts/deploy.sh plan
+WITH_INDEPENDENT_STORAGE=yes ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
+bash scripts/verify.sh
+```
+
+Then enter `../independent-storage` and run the common plan, apply and verify commands. The plan should report operator mode `reuse`. Run the independent loader once on the fresh installation. It recreates the sample tables. For subsequent demonstrations:
+
+| Working directory | Command | Result |
+|---|---|---|
+| `independent-storage` | `bash scripts/demo.sh` | Read-only inspection of 600,000 block-backed and 30,000 object-backed rows |
+| `automated-tiering` | `bash scripts/demo.sh` | Appends 60,000 telemetry rows per run and captures the mixed-tier window |
+| `automated-tiering` | `bash scripts/demo.sh --read-only` | Inspects a completed run at its current placement |
+
+Existing Block Volume-backed tables can adopt a compatible policy that retains the original volumes and disks, plus a movement TTL. The separate telemetry table and five-minute TTL serve this demonstration. Choose production intervals for the workload. The cold tier uses Standard Object Storage. Preserve the local disk metadata with its objects for recovery. The examples use independent shards without replica redundancy and provide no measured cost or performance comparison.
 
 <a id="destructive-cleanup--new-disposable-installations-only"></a>
 

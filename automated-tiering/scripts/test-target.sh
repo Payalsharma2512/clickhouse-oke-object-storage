@@ -5,7 +5,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/automated-tiering" "$tmp/independent-storage/scripts" "$tmp/bin"
-cp -R "$root/automated-tiering/"{k8s,scripts,oci} "$tmp/automated-tiering/"
+cp -R "$root/automated-tiering/"{k8s,scripts} "$tmp/automated-tiering/"
+mkdir "$tmp/automated-tiering/oci"
 cp -R "$root/independent-storage/scripts/lib" "$tmp/independent-storage/scripts/"
 export PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" CTX=first
 unset NAMESPACE DEMO_TARGET_FILE OBJECT_STORAGE_ENV_FILE CLICKHOUSE_PINNED_CONTEXT ALLOW_NEW_RESOURCES
@@ -15,7 +16,7 @@ cat > "$tmp/bin/oci" <<'MOCK'
 case "$1 $2 $3" in
   'ce cluster get') echo '{"data":{"type":"ENHANCED_CLUSTER","lifecycle-state":"ACTIVE","name":"customer"}}' ;;
   'os bucket get') echo '{"data":{"public-access-type":"NoPublicAccess","storage-tier":"Standard"}}' ;;
-  'os object list') echo '{"data":[]}' ;;
+  'os object list') printf '%s\n' "$OBJECT_LIST_REPLY" ;;
   *) exit 8 ;;
 esac
 MOCK
@@ -56,6 +57,12 @@ fi
 bash scripts/deploy.sh plan
 if bash scripts/deploy.sh apply; then exit 1; fi
 if grep -Eq '^(create|apply|delete)' "$CALLS"; then exit 1; fi
+for reply in '{}' '{"data":[{"name":"occupied"}]}' '{"prefixes":["occupied/"]}'; do
+  if OBJECT_LIST_REPLY="$reply" ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply; then exit 1; fi
+done
+if grep -Eq '^(create|apply|delete)' "$CALLS"; then exit 1; fi
+export OBJECT_LIST_REPLY='{"prefixes":[]}'
+WITH_INDEPENDENT_STORAGE=yes bash scripts/deploy.sh plan | grep -F 'Operator watch scope: clickhouse-tiering and clickhouse-clean'
 ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
 [[ $(bash scripts/target.sh) == clickhouse-tiering ]]
 [[ $(CTX=other bash scripts/target.sh) == legacy ]]

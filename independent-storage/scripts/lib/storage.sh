@@ -27,10 +27,14 @@ prepare_storage() {
   [[ $nonce =~ ^[0-9a-f]{48}$ ]] || target_error "Prefix allocation failed."
   prefix="clickhouse-$nonce/"
   oci os object list "${storage_args[@]}" --prefix "$prefix" --limit 1 --output json |
-    jq -e '.data | type=="array" and length==0' >/dev/null ||
+    jq -e 'type=="object" and
+      ((has("data") and .data==[]) or
+       (has("data") == false and .prefixes==[])) and
+      ((has("prefixes") == false) or .prefixes==[])' >/dev/null ||
     target_error "Cannot confirm an unused installation prefix."
   secret_input=$(mktemp)
   trap 'rm -f "$secret_input"' EXIT
+  case "$(uname -s)" in MINGW*|MSYS*) secret_input=$(cygpath -m "$secret_input") ;; esac
   sed -nE 's/\r$//; /^OBJECT_STORAGE_(REGION|ACCESS_KEY|SECRET_KEY)=/p' "$OBJECT_STORAGE_ENV_FILE" > "$secret_input"
   printf '\nOBJECT_STORAGE_ENDPOINT=%s/%s\n' "$bucket_url" "$prefix" >> "$secret_input"
 }

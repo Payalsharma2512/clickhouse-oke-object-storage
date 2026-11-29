@@ -194,13 +194,18 @@ def execute(args):
             require(baseline==[signature(u,run,1) for u in urls], "Historical checksum changed during movement")
             print("Historical data moved automatically. All three historical checksums match.")
             for i, url in enumerate(urls, 1):
-                exists = query(url, "SELECT count() AS n FROM system.tables WHERE database='system' AND name='part_log'")
-                if int(exists[0]["n"]):
+                deadline = time.monotonic() + 60
+                while True:
                     moves = query(url, """SELECT event_time,part_name,disk_name,rows FROM system.part_log
                         WHERE database='demo' AND table='telemetry' AND partition_id={partition:String}
-                        AND event_type='MovePart' ORDER BY event_time DESC LIMIT 3""", partition=str(run*2+1))
-                    for row in moves:
-                        print(f"Shard {i} MovePart", *row.values(), sep="  ")
+                        AND event_type='MovePart' AND error=0 AND disk_name={disk:String} AND rows>0
+                        ORDER BY event_time DESC LIMIT 3""", partition=str(run*2+1), disk=DISK)
+                    if moves:
+                        break
+                    require(time.monotonic() < deadline, f"No successful cold MovePart recorded on shard {i}")
+                    time.sleep(2)
+                for row in moves:
+                    print(f"Shard {i} MovePart", *row.values(), sep="  ")
             for i,url in enumerate(urls,1):
                 query(url, insert, write=True, run=run,cohort=0,shard=i)
         print("Active storage placement for demo.telemetry")

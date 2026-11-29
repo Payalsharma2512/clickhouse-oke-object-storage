@@ -13,8 +13,7 @@ Apache 2.0. [Altinity's source manifest](https://github.com/Altinity/clickhouse-
 
 ## Validation results and scope
 
-The existing deployment passed a live rehearsal on November 17, 2026, followed by
-a read-only final summary. A separate live installation in `clickhouse-clean` on November 24, 2026 tested operator install mode on a disposable three-worker OKE cluster. All nine read-only checks passed from a local Bash client.
+On November 29, 2026, this implementation passed all nine read-only checks on a fresh three-worker Enhanced OKE cluster while the automated-tiering implementation was running. Both implementations used one Altinity operator and separate namespaces, claims and bucket prefixes. Earlier runs also exercised standalone operator installation and OCI Cloud Shell.
 
 | Check | Observed result | Evidence scope |
 |---|---|---|
@@ -29,6 +28,8 @@ a read-only final summary. A separate live installation in `clickhouse-clean` on
 | OCI Cloud Shell execution | All nine read-only checks passed | Existing deployment |
 
 ## Storage layout
+
+To run this implementation alongside automated tiering on a dedicated cluster, follow the [combined deployment instructions](../README.md#run-all-three-scenarios-on-one-dedicated-cluster). Install the tiering operator first with both demonstration namespaces in its watch configuration, then confirm this implementation plans to reuse it. Keep the shared operator running while either installation uses it.
 
 The [ClickHouse manifest](k8s/clickhouse.yaml) defines three shards with one replica each.
 Required pod anti-affinity spreads these pods across hostnames. Each mounts one
@@ -388,8 +389,7 @@ Kubernetes POST, but it runs only read-only database queries. No DDL/DML or Kube
 resource mutations occur. It validates per-pod health and configured shard layout,
 not replicated availability or a cross-shard Distributed query.
 
-The customer script passed a live read-only run outside Cloud Shell on November 17,
-2026. The final output was:
+The November 29, 2026 live run returned the following summary:
 
 ```text
 FINAL VALIDATION SUMMARY
@@ -475,6 +475,8 @@ shared bucket, other prefixes, existing OKE cluster and node pool. Verify the th
 disposable Block Volumes were removed before assuming billing has stopped.
 
 ## Offline checks
+
+For read-only cleanup discovery, `bash scripts/cleanup.sh` prints the namespace, StorageClass, PVCs, backing volume handles, bucket and dedicated prefix. Exit status 2 indicates automatic deletion is disabled.
 
 These checks use mocked kubectl calls and do not contact OKE:
 
