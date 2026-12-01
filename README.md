@@ -1,6 +1,6 @@
-# ClickHouse storage on Oracle Kubernetes Engine
+# ClickHouse on Oracle Kubernetes Engine: Block Storage, Object Storage, and Automated Tiering
 
-If you collect telemetry on Oracle Kubernetes Engine (OKE), you may want recent events on OCI Block Volume and older events in OCI Object Storage, while keeping the full history queryable through one ClickHouse table. The automated tiering example shows that lifecycle. If you already know where each dataset belongs, the independent storage example shows how to choose its destination when you create the table.
+Analytical and observability workloads often query data of different ages. A product analytics dashboard might read today's events, while an investigation needs months of service history. On Oracle Kubernetes Engine (OKE), a ClickHouse storage policy lets you choose where each table's data lives. Store a dataset on OCI Block Volume, write it directly to OCI Object Storage, or move older data to Object Storage while keeping the full history queryable through one table.
 
 ## Choose a storage policy
 
@@ -12,15 +12,15 @@ If you collect telemetry on Oracle Kubernetes Engine (OKE), you may want recent 
 
 **Start here.** For a fresh installation, choose the [Bash quickstart](#deploy-one-example-with-bash) or the [Codex workflow](#use-codex). If you already have a populated installation, enter its implementation directory and run `bash scripts/verify.sh`, then `bash scripts/demo.sh` for independent storage or `bash scripts/demo.sh --read-only` for tiering.
 
-## How the storage fits together
+## Solution Architecture
 
-The diagram shows the independent storage deployment. The Altinity operator manages three ClickHouse pods, one shard per OKE worker. Each pod claims its own 50 GiB Block Volume through a Kubernetes persistent volume claim (PVC). All three pods can also write to one private OCI Object Storage bucket through its S3-compatible endpoint.
+Each installation runs three independent ClickHouse shards, one per OKE worker, managed by the Altinity operator. Each shard has its own 50 GiB Block Volume and can reach a private Standard Object Storage bucket through the OCI S3-compatible API. The numbered paths show how each storage policy places data.
 
-![Three OKE workers each host a ClickHouse shard with its own 50 GiB Block Volume. Each shard also connects directly to a shared OCI Object Storage bucket.](docs/clickhouse-oke-architecture.png)
+![Three ClickHouse shards on OKE with three storage paths: writes to attached Block Volumes, direct writes to a private Object Storage bucket, and age-based movement from Block Volume to the bucket.](docs/clickhouse-oke-architecture.png)
 
-**Follow a write through the diagram.** On each shard, an insert into `demo.events` creates MergeTree data parts on the attached Block Volume. An insert into `demo.object_storage_events` sends the part data to the bucket and keeps the metadata needed to locate it on that shard's Block Volume. Recovery therefore needs both the volume and the corresponding objects. The bucket path in the figure is illustrative. The deployment script generates a separate prefix for each installation.
-
-**What changes with automated tiering?** The three-shard layout stays the same. New parts of `demo.telemetry` start on Block Volume. When a part meets the five-minute movement rule, ClickHouse can move it to Object Storage in the background. The demo checks active parts in `system.parts` to show where they reside and reads both older and newer telemetry through the same table. The five-minute interval makes movement observable during the demo.
+1. **Block Volume.** Inserts into `demo.events` create MergeTree data parts on the shard's attached volume.
+2. **Direct Object Storage.** Inserts into `demo.object_storage_events` write part data to the bucket. Each shard keeps the metadata needed to locate its objects on its Block Volume. Recovery requires both the volume and the corresponding objects.
+3. **Automated tiering.** New parts of `demo.telemetry` start on Block Volume. A five-minute movement TTL makes older parts eligible to move to Object Storage in the background. SQL reads both tiers through the same table.
 
 ## Use Codex
 
@@ -97,7 +97,7 @@ Then enter `../independent-storage` and run the common plan, apply and verify co
 
 ## Live validation
 
-On November 29, 2026, all three scenarios ran on one Enhanced OKE cluster with three AMD64 workers, one Altinity operator, two namespaces and six bound 50 GiB volumes. Each installation used a separate prefix in one private Standard bucket.
+All three storage strategies ran on one Enhanced OKE cluster. The two installations shared three AMD64 workers and one Altinity operator. Each used its own namespace, three 50 GiB volumes and a dedicated prefix in a private Standard bucket.
 
 | Scenario | Recorded observation |
 |---|---|
@@ -105,7 +105,7 @@ On November 29, 2026, all three scenarios ran on one Enhanced OKE cluster with t
 | Object Storage | Each shard returned 10,000 rows with nonempty payloads. Active parts accounted for all 30,000 rows on the object disk. All nine independent-storage checks passed. |
 | Automated tiering | Each shard recorded a successful `MovePart` for 10,000 historical rows. All three checksums matched before and after movement. During the mixed-tier window, 30,000 historical rows were on Object Storage and 30,000 recent rows were on Block Volume across the three shards. |
 
-These results demonstrate placement and query integrity. Each shard has one replica. Availability, production sizing, cost and latency require workload-specific testing. Both cleanup inventories were exercised on the combined deployment; the cluster was retained.
+The cleanup scripts identified each installation's volumes and Object Storage prefix without deleting data. Each shard has one replica. Availability, production sizing, cost and latency require workload-specific testing.
 
 ## If you need a new OKE cluster
 
