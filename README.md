@@ -4,11 +4,13 @@ If you collect telemetry on Oracle Kubernetes Engine (OKE), you may want recent 
 
 ## Choose a storage policy
 
-| Scenario | Table and policy | Implementation |
+| Customer use case | Table and policy | Implementation |
 |---|---|---|
-| 1. Block Volume | `demo.events` on `hot_policy` | [Independent storage](independent-storage/README.md) |
-| 2. Object Storage | `demo.object_storage_events` on `oci_object_storage_policy` | [Independent storage](independent-storage/README.md) |
-| 3. Automated tiering | `demo.telemetry` on `hot_cold_policy` with a five-minute movement TTL | [Automated tiering](automated-tiering/README.md) |
+| Keep an active events dataset on each shard's attached Block Volume | `demo.events` on `hot_policy` | [Independent storage](independent-storage/README.md) |
+| Give a separate dataset object-backed storage from its first insert | `demo.object_storage_events` on `oci_object_storage_policy` | [Independent storage](independent-storage/README.md) |
+| Keep recent telemetry on Block Volume and query older telemetry from Object Storage through the same table | `demo.telemetry` on `hot_cold_policy` with a five-minute movement TTL | [Automated tiering](automated-tiering/README.md) |
+
+**Start here.** For a fresh installation, choose the [Bash quickstart](#deploy-one-example-with-bash) or the [Codex workflow](#use-codex). If you already have a populated installation, enter its implementation directory and run `bash scripts/verify.sh`, then `bash scripts/demo.sh` for independent storage or `bash scripts/demo.sh --read-only` for tiering.
 
 ## How the storage fits together
 
@@ -19,6 +21,14 @@ The diagram shows the independent storage deployment. The Altinity operator mana
 **Follow a write through the diagram.** On each shard, an insert into `demo.events` creates MergeTree data parts on the attached Block Volume. An insert into `demo.object_storage_events` sends the part data to the bucket and keeps the metadata needed to locate it on that shard's Block Volume. Recovery therefore needs both the volume and the corresponding objects. The bucket path in the figure is illustrative. The deployment script generates a separate prefix for each installation.
 
 **What changes with automated tiering?** The three-shard layout stays the same. New parts of `demo.telemetry` start on Block Volume. When a part meets the five-minute movement rule, ClickHouse can move it to Object Storage in the background. The demo checks active parts in `system.parts` to show where they reside and reads both older and newer telemetry through the same table. The five-minute interval makes movement observable during the demo.
+
+## Use Codex
+
+Clone this repository, open its root in Codex, and ask:
+
+> Use $clickhouse-oke to plan all three storage scenarios on my OKE cluster. Check prerequisites, show the target and expected resources, and wait for approval before applying.
+
+For an existing demo, ask: “Use $clickhouse-oke to inspect my populated deployment and report placement using read-only checks.” The [deployment workflow](.agents/skills/clickhouse-oke/SKILL.md) uses the same Bash commands as the manual quickstart. The Bash implementation has live validation; the new Codex workflow has not been exercised end to end against OKE.
 
 ## Deploy one example with Bash
 
@@ -85,7 +95,23 @@ Then enter `../independent-storage` and run the common plan, apply and verify co
 | `automated-tiering` | `bash scripts/demo.sh` | Appends 60,000 telemetry rows per run and captures the mixed-tier window |
 | `automated-tiering` | `bash scripts/demo.sh --read-only` | Inspects a completed run at its current placement |
 
-Existing Block Volume-backed tables can adopt a compatible policy that retains the original volumes and disks, plus a movement TTL. The separate telemetry table and five-minute TTL serve this demonstration. Choose production intervals for the workload. The cold tier uses Standard Object Storage. Preserve the local disk metadata with its objects for recovery. The examples use independent shards without replica redundancy and provide no measured cost or performance comparison.
+## Live validation
+
+On November 29, 2026, all three scenarios ran on one Enhanced OKE cluster with three AMD64 workers, one Altinity operator, two namespaces and six bound 50 GiB volumes. Each installation used a separate prefix in one private Standard bucket.
+
+| Scenario | Recorded observation |
+|---|---|
+| Block Volume | Each shard returned 200,000 rows with nonempty payloads. Active parts accounted for all 600,000 rows on the hot disk across three shards. |
+| Object Storage | Each shard returned 10,000 rows with nonempty payloads. Active parts accounted for all 30,000 rows on the object disk. All nine independent-storage checks passed. |
+| Automated tiering | Each shard recorded a successful `MovePart` for 10,000 historical rows. All three checksums matched before and after movement. During the mixed-tier window, 30,000 historical rows were on Object Storage and 30,000 recent rows were on Block Volume across the three shards. |
+
+These results demonstrate placement and query integrity. Each shard has one replica. Availability, production sizing, cost and latency require workload-specific testing. Both cleanup inventories were exercised on the combined deployment; the cluster was retained.
+
+## If you need a new OKE cluster
+
+The quickstart starts with an existing cluster. For repeatable infrastructure provisioning, the [OCI Terraform OKE module](https://github.com/oracle-terraform-modules/terraform-oci-oke) supports Enhanced OKE, managed worker pools and either new or existing networking. Evaluate a pinned module release against your tenancy's IAM, subnet capacity, endpoint access, regional quotas and cost requirements. Select three AMD64 managed workers and verify Block Volume CSI and private Standard bucket access before starting the Bash quickstart.
+
+Terraform adds control-plane, network and worker lifecycle decisions to the deployment. Review its plan separately and approve the infrastructure cost before applying. This repository has no live validation of that provisioning path.
 
 <a id="destructive-cleanup--new-disposable-installations-only"></a>
 
