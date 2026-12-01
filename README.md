@@ -1,6 +1,8 @@
 # ClickHouse storage on Oracle Kubernetes Engine
 
-Choose a table’s storage destination or let ClickHouse move older telemetry parts while SQL continues to read the same table. Both implementations can share one Enhanced OKE cluster and one Altinity operator.
+If you collect telemetry on Oracle Kubernetes Engine (OKE), you may want recent events on OCI Block Volume and older events in OCI Object Storage, while keeping the full history queryable through one ClickHouse table. The automated tiering example shows that lifecycle. If you already know where each dataset belongs, the independent storage example shows how to choose its destination when you create the table.
+
+## Choose a storage policy
 
 | Scenario | Table and policy | Implementation |
 |---|---|---|
@@ -8,31 +10,64 @@ Choose a table’s storage destination or let ClickHouse move older telemetry pa
 | 2. Object Storage | `demo.object_storage_events` on `oci_object_storage_policy` | [Independent storage](independent-storage/README.md) |
 | 3. Automated tiering | `demo.telemetry` on `hot_cold_policy` with a five-minute movement TTL | [Automated tiering](automated-tiering/README.md) |
 
+## How the storage fits together
+
+Each implementation runs three ClickHouse shards on three OKE workers. The diagram shows one shard. Each of the other two has the same layout and its own 50 GiB Block Volume. Both implementations can share one Enhanced OKE cluster and one Altinity operator.
+
+```mermaid
+flowchart LR
+    subgraph oke["OKE cluster"]
+        operator["Altinity operator"]
+        shard["ClickHouse shard (one pod)"]
+        operator -->|manages| shard
+    end
+    shard -->|hot parts and local disk metadata| volume["OCI Block Volume (one per shard)"]
+    shard -->|object-backed parts via S3 API| bucket["OCI Object Storage (private Standard bucket)"]
+```
+
+With independent storage, the table's policy selects the destination for new parts. With automated tiering, ClickHouse writes new telemetry parts to Block Volume first. Once a part meets the five-minute age rule, ClickHouse can move it to Object Storage in the background. Applications continue to query `demo.telemetry` across both tiers. The shard keeps its object-disk metadata on Block Volume, so recovery needs both the volume and the corresponding bucket objects.
+
+## Deploy one example with Bash
+
+Run the commands in a Bash terminal with access to an existing OKE cluster. To run all three scenarios together, start with the [combined deployment sequence](#run-all-three-scenarios-on-one-dedicated-cluster).
+
 ```bash
 git clone https://github.com/Payalsharma2512/clickhouse-oke-object-storage.git
 cd clickhouse-oke-object-storage
+cd automated-tiering  # For the per-table example, use independent-storage instead
+kubectl config current-context
 ```
 
-From the clone root, enter **one** implementation directory and follow its README. Each has its own deployment target, prerequisites and credential inputs. Existing independent-storage commands also work from the repository root.
+Run the remaining commands from the implementation directory you selected. Each has its own deployment target, prerequisites and credential inputs. Existing independent-storage commands also work from the repository root.
 
 Both implementations use the selected Kubernetes context. New installations save their namespace locally and their bucket and prefix in a namespaced ConfigMap. The root scripts forward to independent storage and use its saved target. The root `k8s/` files retain the original manifest names for existing consumers. Use the deployment script to render manifests for a new installation.
 
 Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Select the cluster using the OCI Console's **Access cluster** instructions. Confirm three Ready AMD64 workers, OCI Block Volume CSI, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair.
 
-From either implementation directory, configure the four values and deploy to the selected Kubernetes context. For a permanent cluster hosting both implementations, use the combined deployment sequence below for the first install.
+On the first run, copy the example configuration and enter the regional S3-compatible bucket URL, OCI region, access key and secret key in the private file. If you already configured that file, use it as is.
 
 ```bash
 umask 077
 cp oci/object-storage.env.example oci/object-storage.env
 vi oci/object-storage.env
+```
+
+Preview the deployment and check the cluster context, namespace and planned volumes.
+
+```bash
 bash scripts/deploy.sh plan
+```
+
+When the plan shows the intended target, apply it and check the resulting infrastructure.
+
+```bash
 ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
 bash scripts/verify.sh
 ```
 
 Infrastructure verification is read-only and works before loading data. In `independent-storage`, run `bash scripts/rehearse.sh` once to load the example tables, then `bash scripts/demo.sh` to inspect them. In `automated-tiering`, run `bash scripts/demo.sh` to insert telemetry and observe TTL movement, then `bash scripts/demo.sh --read-only` to inspect a completed run.
 
-### Run all three scenarios on one dedicated cluster
+## Run all three scenarios on one dedicated cluster
 
 Start with a clean Enhanced OKE cluster and three schedulable AMD64 workers. Allow capacity for two ClickHouse pods per worker, the operator, system pods, and six 50 GiB Balanced data volumes. With OCI VCN-native pod networking, check the available private IPs against the pool's configured maximum pods per node. OKE preallocates pod addresses. A dedicated private pod subnet avoids competing with existing pools for those addresses. Verify all three workers are Ready before deployment.
 
