@@ -10,7 +10,10 @@ Analytical and observability workloads often query data of different ages. A pro
 | Give a separate dataset object-backed storage from its first insert | `demo.object_storage_events` on `oci_object_storage_policy` | [Independent storage](independent-storage/README.md) |
 | Keep recent telemetry on Block Volume and query older telemetry from Object Storage through the same table | `demo.telemetry` on `hot_cold_policy` with a five-minute movement TTL | [Automated tiering](automated-tiering/README.md) |
 
-**Start here.** For a fresh installation, choose the [Bash quickstart](#deploy-one-example-with-bash) or the [Codex workflow](#use-codex). If you already have a populated installation, enter its implementation directory and run `bash scripts/verify.sh`, then `bash scripts/demo.sh` for independent storage or `bash scripts/demo.sh --read-only` for tiering.
+- **[Bash-based deployment](#deploy-one-example-with-bash).** From OCI Cloud Shell, configure the storage inputs and run the provided Bash scripts directly to preview, deploy, and validate ClickHouse on OKE.
+- **[Codex-assisted deployment](#use-codex).** Use the repository's Codex workflow to orchestrate those same scripts. Codex guides you through prerequisite checks, configuration, deployment, validation, and troubleshooting.
+
+Bash provides the deployment automation for both options. Both use the same Kubernetes manifests, storage configurations, SQL workloads, and validation scripts. The Bash deployment workflow and all three storage scenarios passed [live validation on OCI](#live-validation). The Codex workflow passed local checks and an offline walkthrough of read-only inspection. End-to-end validation of the Codex-assisted deployment on OCI is still pending.
 
 ## Solution Architecture
 
@@ -28,7 +31,7 @@ Clone this repository, open its root in Codex, and ask:
 
 > Use $clickhouse-oke to plan all three storage scenarios on my OKE cluster. Check prerequisites, show the target and expected resources, and wait for approval before applying.
 
-For an existing demo, ask: “Use $clickhouse-oke to inspect my populated deployment and report placement using read-only checks.” The [deployment workflow](.agents/skills/clickhouse-oke/SKILL.md) uses the same Bash commands as the manual quickstart. The Bash implementation has live validation; the new Codex workflow has not been exercised end to end against OKE.
+For an existing demo, ask: “Use $clickhouse-oke to inspect my populated deployment and report placement using read-only checks.” The [repository workflow](.agents/skills/clickhouse-oke/SKILL.md) lists the steps Codex follows.
 
 ## Deploy one example with Bash
 
