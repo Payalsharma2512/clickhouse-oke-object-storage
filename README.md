@@ -12,20 +12,13 @@ If you collect telemetry on Oracle Kubernetes Engine (OKE), you may want recent 
 
 ## How the storage fits together
 
-Each implementation runs three ClickHouse shards on three OKE workers. The diagram shows one shard. Each of the other two has the same layout and its own 50 GiB Block Volume. Both implementations can share one Enhanced OKE cluster and one Altinity operator.
+The diagram shows the independent storage deployment. The Altinity operator manages three ClickHouse pods, one shard per OKE worker. Each pod claims its own 50 GiB Block Volume through a Kubernetes persistent volume claim (PVC). All three pods can also write to one private OCI Object Storage bucket through its S3-compatible endpoint.
 
-```mermaid
-flowchart LR
-    subgraph oke["OKE cluster"]
-        operator["Altinity operator"]
-        shard["ClickHouse shard (one pod)"]
-        operator -->|manages| shard
-    end
-    shard -->|hot parts and local disk metadata| volume["OCI Block Volume (one per shard)"]
-    shard -->|object-backed parts via S3 API| bucket["OCI Object Storage (private Standard bucket)"]
-```
+![Three OKE workers each host a ClickHouse shard with its own 50 GiB Block Volume. Each shard also connects directly to a shared OCI Object Storage bucket.](docs/clickhouse-oke-architecture.png)
 
-With independent storage, the table's policy selects the destination for new parts. With automated tiering, ClickHouse writes new telemetry parts to Block Volume first. Once a part meets the five-minute age rule, ClickHouse can move it to Object Storage in the background. Applications continue to query `demo.telemetry` across both tiers. The shard keeps its object-disk metadata on Block Volume, so recovery needs both the volume and the corresponding bucket objects.
+**Follow a write through the diagram.** On each shard, an insert into `demo.events` creates MergeTree data parts on the attached Block Volume. An insert into `demo.object_storage_events` sends the part data to the bucket and keeps the metadata needed to locate it on that shard's Block Volume. Recovery therefore needs both the volume and the corresponding objects. The bucket path in the figure is illustrative. The deployment script generates a separate prefix for each installation.
+
+**What changes with automated tiering?** The three-shard layout stays the same. New parts of `demo.telemetry` start on Block Volume. When a part meets the five-minute movement rule, ClickHouse can move it to Object Storage in the background. The demo checks active parts in `system.parts` to show where they reside and reads both older and newer telemetry through the same table. The five-minute interval makes movement observable during the demo.
 
 ## Deploy one example with Bash
 
