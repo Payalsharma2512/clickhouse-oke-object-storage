@@ -22,7 +22,7 @@ The diagram shows the independent storage deployment. The Altinity operator mana
 
 ## Deploy one example with Bash
 
-Run the commands in a Bash terminal with access to an existing OKE cluster. To run all three scenarios together, start with the [combined deployment sequence](#run-all-three-scenarios-on-one-dedicated-cluster).
+Run the commands in a Bash terminal. First use **Access cluster** in the OCI Console to configure your kubeconfig for the intended OKE cluster. For the automated tiering example below, use a clean, active Enhanced OKE cluster where the Altinity operator and its CRDs have yet to be installed. To run all three scenarios together, start with the [combined deployment sequence](#run-all-three-scenarios-on-one-dedicated-cluster).
 
 ```bash
 git clone https://github.com/Payalsharma2512/clickhouse-oke-object-storage.git
@@ -35,7 +35,7 @@ Run the remaining commands from the implementation directory you selected. Each 
 
 Both implementations use the selected Kubernetes context. New installations save their namespace locally and their bucket and prefix in a namespaced ConfigMap. The root scripts forward to independent storage and use its saved target. The root `k8s/` files retain the original manifest names for existing consumers. Use the deployment script to render manifests for a new installation.
 
-Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Select the cluster using the OCI Console's **Access cluster** instructions. Confirm three Ready AMD64 workers, OCI Block Volume CSI, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair.
+Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Confirm three Ready, schedulable AMD64 workers with the OCI Block Volume CSI driver, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair. Keep the demo on a trusted network. The independent storage example uses a passwordless default ClickHouse user.
 
 On the first run, copy the example configuration and enter the regional S3-compatible bucket URL, OCI region, access key and secret key in the private file. If you already configured that file, use it as is.
 
@@ -51,14 +51,17 @@ Preview the deployment and check the cluster context, namespace and planned volu
 bash scripts/deploy.sh plan
 ```
 
-When the plan shows the intended target, apply it and check the resulting infrastructure.
+When the plan shows the intended target, apply it and check the resulting infrastructure. Each installation provisions three billable 50 GiB Block Volumes.
 
 ```bash
 ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
 bash scripts/verify.sh
 ```
 
-Infrastructure verification is read-only and works before loading data. In `independent-storage`, run `bash scripts/rehearse.sh` once to load the example tables, then `bash scripts/demo.sh` to inspect them. In `automated-tiering`, run `bash scripts/demo.sh` to insert telemetry and observe TTL movement, then `bash scripts/demo.sh --read-only` to inspect a completed run.
+Infrastructure verification is read-only and works before loading data. Choose the walkthrough for your installation.
+
+- **Independent storage.** On a fresh demo installation, run `bash scripts/rehearse.sh` once. It recreates `demo.events` and `demo.object_storage_events`, replacing their contents with sample data. On a populated installation, use `bash scripts/demo.sh` for read-only inspection.
+- **Automated tiering.** Run `bash scripts/demo.sh` to insert telemetry and observe older parts move. Use `bash scripts/demo.sh --read-only` to inspect a completed run.
 
 ## Run all three scenarios on one dedicated cluster
 
