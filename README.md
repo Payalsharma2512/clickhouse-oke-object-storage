@@ -2,6 +2,8 @@
 
 Analytical and observability workloads often query data of different ages. A product analytics dashboard might read today's events, while an investigation needs months of service history. On Oracle Kubernetes Engine (OKE), a ClickHouse storage policy lets you choose where each table's data lives. Store a dataset on OCI Block Volume, write it directly to OCI Object Storage, or move older data to Object Storage while keeping the full history queryable through one table.
 
+Read the [Oracle Cloud Infrastructure blog walkthrough](https://blogs.oracle.com/cloud-infrastructure/clickhouse-oke-block-object-tiering) for the architecture, deployment steps, and validation results for all three storage scenarios.
+
 ## Choose a storage policy
 
 | Customer use case | Table and policy | Implementation |
