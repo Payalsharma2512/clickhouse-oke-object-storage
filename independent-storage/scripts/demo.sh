@@ -67,7 +67,7 @@ $(demo_placement_query events hot);
 SELECT count() FROM demo.object_storage_events FORMAT TabSeparatedRaw;
 $(demo_read_query object_storage_events);
 $(demo_placement_query object_storage_events oci_object_storage);"
-  if ! result=$(k exec -n "$NAMESPACE" "${pod_names[$i]}" -c clickhouse -- clickhouse-client --readonly 2 --max_threads 1 --max_execution_time 30 --multiquery --query "$sql"); then
+  if ! result=$(k exec -n "$NAMESPACE" "${pod_names[$i]}" -c clickhouse -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --readonly 2 --max_threads 1 --max_execution_time 30 --multiquery --query "$sql"); then
     fail 'ClickHouse SELECT failed. Verify pods/exec permission, client authentication, demo tables and Object Storage access; inspect errors privately. This script does not load missing data.'
   fi
   mapfile -t rows <<< "${result//$'\r'/}"

@@ -50,7 +50,7 @@ Run the remaining commands from the implementation directory you selected. Each 
 
 Both implementations use the selected Kubernetes context. New installations save their namespace locally and their bucket and prefix in a namespaced ConfigMap. The root scripts forward to independent storage and use its saved target. The root `k8s/` files retain the original manifest names for existing consumers. Use the deployment script to render manifests for a new installation.
 
-Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Confirm three Ready, schedulable AMD64 workers with the OCI Block Volume CSI driver, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair. Keep the demo on a trusted network. The independent storage example uses a passwordless default ClickHouse user.
+Use Bash 4+, Git, kubectl, an authenticated OCI CLI, jq, OpenSSL, curl, awk and sha256sum. Tiering also uses Python 3.8+. Confirm three Ready, schedulable AMD64 workers with the OCI Block Volume CSI driver, registry and regional Object Storage connectivity, and permissions to create the documented resources. Prepare a private Standard bucket and an OCI Customer Secret Key pair. Use a cluster that enforces Kubernetes NetworkPolicy and keep the demo service internal.
 
 On the first run, copy the example configuration and enter the regional S3-compatible bucket URL, OCI region, access key and secret key in the private file. If you already configured that file, use it as is.
 
@@ -123,3 +123,15 @@ Terraform adds control-plane, network and worker lifecycle decisions to the depl
 **Cleanup.** Check the target environment and backups before removing volumes or objects. [Independent-storage cleanup](independent-storage/README.md#destructive-cleanup--new-disposable-installations-only) · [Tiering cleanup](automated-tiering/README.md#cleanup)
 
 [License](LICENSE) · [Independent-storage notices](THIRD_PARTY_NOTICES.md) · [Tiering notices](automated-tiering/THIRD_PARTY_NOTICES.md)
+
+## Local credential and secret scanning
+
+Install [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1), verify the release archive checksum, and put it on `PATH`. Use Bash (Git Bash on Windows) to run `git config --local core.hooksPath .githooks` from this checkout. If you have another hook configured, chain `bash scripts/security/scan.sh staged` into it instead. GitHub Actions checks new commits on pull requests and pushes.
+
+Run `bash scripts/security/scan.sh staged` to check what is ready to commit or `bash scripts/security/scan.sh files` for a local file scan. The scanner reports status without printing matched text. When it blocks a commit, inspect the staged changes privately and move real credentials to your approved credential store. Keep generated diagnostics and credential-bearing files local and sanitize evidence before sharing it.
+
+Keep OCI CLI profiles, signing keys and kubeconfigs outside the checkout. Provision a dedicated, least-privilege OCI Object Storage Customer Secret Key only where the S3 compatibility API requires one, and store it in an approved secret store such as OCI Vault. Copy the example into an ignored local file, populate it securely, and point `OBJECT_STORAGE_ENV_FILE` at that file. The deployment creates the Kubernetes Secret used by the storage configuration. Keep access keys, PAR URLs and generated Secret manifests out of documentation and deployment bundles.
+
+Fresh operator installation requires OpenSSL. The deployment creates a namespace-local `clickhouse-operator` Secret with a generated password. Keep that Secret when upgrading an installation, and rotate exposed legacy operator defaults through your approved procedure. Reuse mode uses the existing operator configuration.
+
+Fresh demo installations generate separate database credentials and apply a namespace-scoped ingress policy. Enable Kubernetes NetworkPolicy enforcement on the target cluster. Both walkthroughs use Kubernetes pod exec with a Secret-backed in-pod client. Existing installations require a separately authorized rollout to receive the new settings.

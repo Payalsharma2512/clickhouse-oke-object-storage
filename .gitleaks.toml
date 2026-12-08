@@ -1,0 +1,66 @@
+title = "Gitleaks with OCI detection"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "oci-object-storage-par"
+description = "OCI Object Storage pre-authenticated request"
+regex = '''(?i)https?://[a-z0-9.-]*objectstorage\.[a-z0-9.-]+/p/([a-z0-9_~%+=.-]{12,})/n/'''
+secretGroup = 1
+keywords = ["objectstorage"]
+
+[[rules]]
+id = "oci-oauth-client-secret"
+description = "Literal OCI IAM or OAuth client secret"
+regex = '''(?i)(?:\b(?:oci[_-]|oauth[_-]|iam[_-])?client[_-]?secret\b)["']?[ \t]*(?:[=:]|>)[ \t]*["']?([a-z0-9][a-z0-9._+~/=-]{7,})'''
+secretGroup = 1
+keywords = ["client"]
+
+[[rules]]
+id = "oci-object-storage-key"
+description = "Literal Object Storage, OCI Customer Secret Key, or S3 key"
+regex = '''(?i)\b(?:object[_-]storage[_-](?:access[_-]?key|secret[_-]?key)|(?:oci[_-])?customer[_-]secret[_-]key|(?:aws[_-]|s3[_-])?(?:access[_-]key[_-]id|secret[_-]access[_-]key))\b["']?[ \t]*(?:[=:]|>)[ \t]*["']?([a-z0-9][a-z0-9._+~/=-]{9,})'''
+secretGroup = 1
+keywords = ["access", "secret"]
+
+[[rules]]
+id = "oci-api-response-key"
+description = "Plaintext key in an OCI Customer Secret Key response"
+path = '''(?i)(?:^|[/\\])[^/\\]*(?:customer|object[-_]storage|credential)[^/\\]*(?:key|response)[^/\\]*\.json$'''
+regex = '''(?i)"key"[ \t]*:[ \t]*"([a-z0-9_+/=-]{20,})"'''
+secretGroup = 1
+keywords = ['"key"']
+
+[[rules]]
+id = "oci-identity-identifier"
+description = "Tenant-specific tenancy, compartment, or user OCID"
+regex = '''(?i)\bocid1\.(?:tenancy|compartment|user)\.[a-z0-9_-]+\.[a-z0-9_-]*\.[a-z0-9_-]{24,}'''
+keywords = ["ocid1"]
+
+[[rules]]
+id = "oci-cli-api-profile"
+description = "OCI CLI API signing profile fingerprint"
+regex = '''(?im)^[ \t]*fingerprint[ \t]*=[ \t]*((?:[0-9a-f]{2}:){15}[0-9a-f]{2})[ \t]*$'''
+secretGroup = 1
+keywords = ["fingerprint"]
+
+[[rules]]
+id = "kubeconfig-inline-private-key"
+description = "Inline Kubernetes client private key"
+regex = '''(?im)^[ \t]*client-key-data[ \t]*:[ \t]*["']?([a-z0-9+/]{20,}={0,2})'''
+secretGroup = 1
+keywords = ["client-key-data"]
+
+[[rules]]
+id = "kubernetes-secret-data"
+description = "Literal field in a Kubernetes Secret data block"
+regex = '''(?m)^kind:[ \t]*Secret[ \t]*\r?\n(?:(?:[ \t]+[^\r\n]*|[a-zA-Z][^\r\n]*|[ \t]*#[^\r\n]*)\r?\n){0,30}?(?:data|stringData):[ \t]*\r?\n(?:[ \t]+[^\r\n]*\r?\n){0,30}?[ \t]+[a-zA-Z0-9_.-]+:[ \t]*["']?([a-zA-Z0-9][a-zA-Z0-9_.+/=~!@-]{5,})'''
+secretGroup = 1
+keywords = ["secret"]
+
+[[rules]]
+id = "credentialed-database-url"
+description = "Database URL with inline password"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|clickhouse)://[^/$<>{}:\s]+:([^@$<>{}\s/"']{3,})@'''
+secretGroup = 1
+keywords = ["://"]

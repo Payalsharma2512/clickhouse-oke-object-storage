@@ -188,7 +188,7 @@ POD=$(kubectl get pods -n "$(bash scripts/target.sh)" \
   -l clickhouse.altinity.com/chi=oke-hot-object-demo \
   -o jsonpath='{.items[0].metadata.name}')
 kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
-  clickhouse-client --readonly 2 --query "SELECT version(), 1 AS healthy"
+  clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --readonly 2 --query "SELECT version(), 1 AS healthy"
 bash scripts/validate.sh disks
 ```
 
@@ -196,9 +196,17 @@ For a local interactive client, use a temporary local-only port-forward in a
 separate terminal, then close it after the walkthrough:
 
 ```bash
-kubectl port-forward -n "$(bash scripts/target.sh)" "pod/$POD" 9000:9000
-# In another terminal with clickhouse-client installed:
-clickhouse-client --host 127.0.0.1 --port 9000
+kubectl port-forward --address 127.0.0.1 -n "$(bash scripts/target.sh)" "pod/$POD" 9000:9000
+# In another terminal, with permission to read this specific Secret:
+(
+  set -euo pipefail
+  umask 077
+  client_config=$(mktemp)
+  trap 'rm -f -- "$client_config"' EXIT
+  kubectl get secret clickhouse-demo-auth -n "$(bash scripts/target.sh)" \
+    -o "jsonpath={.data.client\.xml}" | base64 --decode > "$client_config"
+  clickhouse-client --config-file="$client_config" --host 127.0.0.1 --port 9000
+)
 ```
 
 The manifest's default ClickHouse user has an empty password and broad network
@@ -242,7 +250,7 @@ for POD in $(kubectl get pods -n "$(bash scripts/target.sh)" \
   -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'); do
   printf '\nManual load target: %s\n' "$POD"
   kubectl exec -it -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
-    clickhouse-client --max_threads 1 --max_insert_threads 1 \
+    clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --max_threads 1 --max_insert_threads 1 \
     --max_block_size 8192 --max_insert_block_size 8192 --multiquery
 done
 ```
@@ -338,7 +346,7 @@ pod; the automated summary repeats the checks on all three:
 
 ```bash
 kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- \
-  clickhouse-client --readonly 2 --max_threads 1 --multiquery --query "
+  clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --readonly 2 --max_threads 1 --multiquery --query "
 SELECT count(), countIf(length(payload) > 0) FROM demo.events;
 SELECT count(), countIf(length(payload) > 0) FROM demo.object_storage_events;
 SELECT table, disk_name, sum(rows) AS rows
@@ -432,7 +440,7 @@ kubectl get events -n "$(bash scripts/target.sh)" --sort-by=.lastTimestamp
 kubectl describe pod -n "$(bash scripts/target.sh)" "$POD"
 kubectl get pvc -n "$(bash scripts/target.sh)"
 kubectl logs -n "$(bash scripts/target.sh)" "$POD" -c clickhouse --tail=100
-kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- clickhouse-client --query \
+kubectl exec -n "$(bash scripts/target.sh)" "$POD" -c clickhouse -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --query \
   "SELECT name, storage_policy FROM system.tables WHERE database='demo'"
 ```
 
@@ -504,3 +512,11 @@ The optional rehearsal creates a local evidence directory; keep its generated lo
 Payal Sharma’s original scripts and documentation are available under the
 [MIT License](LICENSE). The Altinity operator is licensed under Apache 2.0.
 [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Credential handling
+
+Keep the OCI profile and kubeconfig outside the repository. Copy `oci/object-storage.env.example` to an ignored local file and use `OBJECT_STORAGE_ENV_FILE` to select it. Fill it from your approved secret store and restrict access to the file. A fresh operator installation creates its own Kubernetes Secret. See the [repository credential setup](../README.md#local-credential-and-secret-scanning).
+
+## Demo authentication and ingress
+
+Install OpenSSL before deploying. Each installation creates its own Kubernetes Secret and the in-pod client reads it from a read-only mount. The default user requires authentication and accepts loopback connections. On a cluster with Kubernetes NetworkPolicy enforcement enabled, ingress to the ClickHouse pods is limited to Altinity operator and metrics pods in the selected operator namespace and the installation’s own interserver traffic. The interactive port-forward binds to loopback. Restrict Kubernetes access to Secrets, pod exec, and port-forward. Keep the generated Secret when the installation is retained.

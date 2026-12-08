@@ -29,8 +29,8 @@ kubectl wait --for=condition=Ready pod -n "${NAMESPACE}" -l clickhouse.altinity.
 assert_table() {
   local target="$1" table="$2" disk="$3" expected="$4" actual placement
   # Read payload data as well as counting; a metadata-only count cannot prove reads.
-  actual=$(kubectl exec -n "$NAMESPACE" "$target" -- clickhouse-client --max_threads 1 --query "$(demo_read_query "$table")")
-  placement=$(kubectl exec -n "$NAMESPACE" "$target" -- clickhouse-client --query "$(demo_placement_query "$table" "$disk")")
+  actual=$(kubectl exec -n "$NAMESPACE" "$target" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --max_threads 1 --query "$(demo_read_query "$table")")
+  placement=$(kubectl exec -n "$NAMESPACE" "$target" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --query "$(demo_placement_query "$table" "$disk")")
   [[ "$actual" == "$expected" && "$placement" == 1 ]] || { echo "FAIL: $target $table rows=$actual expected=$expected placement=$placement" >&2; exit 1; }
   echo "PASS: $target $table: $actual rows on $disk"
 }
@@ -51,19 +51,19 @@ pods() {
 
 run_query() {
   local query="$1"
-  kubectl exec -n "${NAMESPACE}" "$(pod)" -- clickhouse-client --multiquery --query "${query}"
+  kubectl exec -n "${NAMESPACE}" "$(pod)" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --multiquery --query "${query}"
 }
 
 run_query_on_pod() {
   local pod_name="$1"
   local query="$2"
-  kubectl exec -n "${NAMESPACE}" "${pod_name}" -- clickhouse-client --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery --query "${query}"
+  kubectl exec -n "${NAMESPACE}" "${pod_name}" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery --query "${query}"
 }
 
 run_file() {
   local key="$1"
   kubectl get configmap clickhouse-demo-sql -n "${NAMESPACE}" -o "jsonpath={.data.${key}}" \
-    | kubectl exec -i -n "${NAMESPACE}" "$(pod)" -- clickhouse-client --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery
+    | kubectl exec -i -n "${NAMESPACE}" "$(pod)" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery
 }
 
 assert_infrastructure() {
@@ -164,7 +164,7 @@ case "${MODE}" in
     for pod_name in "${DEMO_PODS[@]}"; do
       echo "== ${pod_name}: Object Storage workload =="
       kubectl get configmap clickhouse-demo-sql -n "${NAMESPACE}" -o "jsonpath={.data.object_storage\\.sql}" \
-        | kubectl exec -i -n "${NAMESPACE}" "${pod_name}" -- clickhouse-client --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery
+        | kubectl exec -i -n "${NAMESPACE}" "${pod_name}" -- clickhouse-client --config-file=/etc/clickhouse-demo/client.xml --max_threads 1 --max_insert_threads 1 --max_block_size 8192 --max_insert_block_size 8192 --multiquery
       assert_table "$pod_name" object_storage_events oci_object_storage 10000
     done
     ;;

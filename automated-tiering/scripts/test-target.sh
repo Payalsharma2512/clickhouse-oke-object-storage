@@ -6,7 +6,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/automated-tiering" "$tmp/independent-storage/scripts" "$tmp/bin"
 cp -R "$root/automated-tiering/"{k8s,scripts} "$tmp/automated-tiering/"
-mkdir "$tmp/automated-tiering/oci"
+mkdir "$tmp/automated-tiering/oci" "$tmp/independent-storage/k8s"
+cp "$root/independent-storage/k8s/network-policy.yaml" "$tmp/independent-storage/k8s/"
 cp -R "$root/independent-storage/scripts/lib" "$tmp/independent-storage/scripts/"
 export PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" CTX=first
 unset NAMESPACE DEMO_TARGET_FILE OBJECT_STORAGE_ENV_FILE CLICKHOUSE_PINNED_CONTEXT ALLOW_NEW_RESOURCES
@@ -36,7 +37,16 @@ case "$*" in
   'get csinodes'*) jq -n '{items:[range(4)|{metadata:{name:tostring},spec:{drivers:[{name:"blockvolume.csi.oraclecloud.com"}]}}]}' ;;
   'get pods'*) printf 'pod/%s\n' 1 2 3 ;;
   'get namespace'*|'get storageclass'*|'get crd'*|wait*|rollout*) ;;
+  'create secret generic clickhouse-operator'*) input=${!#}; [[ $input == --from-file=password=* ]] && grep -Eq '^[0-9a-f]{64}$' "${input#--from-file=password=}" || exit 93 ;;
   'create secret'*) input=${!#}; grep -Eq '^OBJECT_STORAGE_ENDPOINT=https://tenant.compat.objectstorage.test-region.oraclecloud.com/bucket/clickhouse-[0-9a-f]{48}/$' "${input#--from-env-file=}" ;;
+  'create -f -')
+    input=$(cat)
+    grep -q '^  name: clickhouse-demo-auth$' <<<"$input" || exit 94
+    pw=$(sed -nE 's/.*<password>([a-f0-9]{64})<\/password>.*/\1/p' <<<"$input")
+    hash=$(printf '%s' "$pw" | openssl dgst -sha256 -r)
+    [[ $pw =~ ^[a-f0-9]{64}$ ]] &&
+      grep -Fq "  password_sha256_hex: \"${hash%% *}\"" <<<"$input" || exit 95
+    ;;
   'create '*|'apply '*) ;;
   *) exit 92 ;;
 esac
@@ -70,6 +80,9 @@ ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
 if COUNT=2 CTX=other bash scripts/target.sh; then exit 1; fi
 NAMESPACE=customer-ns ALLOW_NEW_RESOURCES=yes bash scripts/deploy.sh apply
 [[ $(bash scripts/target.sh) == customer-ns ]]
+grep -q '^create secret generic clickhouse-operator -n customer-ns ' "$CALLS"
+grep -q '^create -f build/customer-ns/network-policy.yaml$' "$CALLS"
+grep -q '^create -f -$' "$CALLS"
 grep -Eq 'create configmap tiering-bucket -n customer-ns .*prefix=clickhouse-[0-9a-f]{48}/' "$CALLS"
 [[ $(grep 'create configmap' "$CALLS" | sed -E 's/.*prefix=([^ ]+).*/\1/' | sort -u | wc -l) -eq 2 ]]
 [[ $(grep 'namespace:' build/customer-ns/clickhouse.yaml | head -1) == *customer-ns ]]

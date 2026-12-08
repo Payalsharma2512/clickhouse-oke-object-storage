@@ -30,6 +30,9 @@ if [[ ${1:-apply} == plan ]]; then
 fi
 [[ ${ALLOW_NEW_RESOURCES:-} == yes ]] || target_error "Set ALLOW_NEW_RESOURCES=yes after reviewing the plan."
 source ../independent-storage/scripts/lib/storage.sh
+source ../independent-storage/scripts/lib/demo-secret.sh
+source ../independent-storage/scripts/lib/operator-secret.sh
+command -v openssl >/dev/null || target_error "Install OpenSSL before deploying ClickHouse."
 read_storage
 cluster_id=$(kubectl config view --minify -o json | jq -er '
   .users[0].user.exec.args | [.[] | select(startswith("ocid1.cluster."))] | unique | select(length == 1) | .[0]')
@@ -53,8 +56,11 @@ dir=$(bash scripts/render.sh)
 prepare_storage
 kubectl create -f "$dir/namespace.yaml"
 save_target
+kubectl create -f "$dir/network-policy.yaml"
+create_demo_secret "$NAMESPACE"
 kubectl create secret generic clickhouse-oci-object-storage -n "$NAMESPACE" --from-env-file="$secret_input"
 record_storage tiering-bucket
+create_operator_secret "$NAMESPACE"
 kubectl apply --server-side -f - <"$dir/operator.yaml"
 kubectl wait --for=condition=Established crd/clickhouseinstallations.clickhouse.altinity.com --timeout=2m
 kubectl rollout status -n "$NAMESPACE" deployment/clickhouse-operator --timeout=5m
