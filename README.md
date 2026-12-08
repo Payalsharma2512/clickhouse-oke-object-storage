@@ -135,3 +135,5 @@ Keep OCI CLI profiles, signing keys and kubeconfigs outside the checkout. Provis
 Fresh operator installation requires OpenSSL. The deployment creates a namespace-local `clickhouse-operator` Secret with a generated password. Keep that Secret when upgrading an installation, and rotate exposed legacy operator defaults through your approved procedure. Reuse mode uses the existing operator configuration.
 
 Fresh demo installations generate separate database credentials and apply a namespace-scoped ingress policy. Enable Kubernetes NetworkPolicy enforcement on the target cluster. Both walkthroughs use Kubernetes pod exec with a Secret-backed in-pod client. Existing installations require a separately authorized rollout to receive the new settings.
+
+For manual commands in the published walkthrough, add `--config-file=/etc/clickhouse-demo/client.xml` to every in-pod `clickhouse-client` invocation. The [independent-storage walkthrough](independent-storage/README.md) shows the authenticated commands. The demo scripts already select this configuration.
