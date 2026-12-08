@@ -72,7 +72,7 @@ Requirements:
   headroom for three 50 GiB volumes. Do not manually create the three data volumes:
   Kubernetes provisions them from PVCs.
 
-**Installation permissions:** namespace, Secret, ConfigMap, StorageClass and
+**Installation permissions:** namespace, Secret, ConfigMap, NetworkPolicy, StorageClass and
 ClickHouseInstallation creation are required. `OPERATOR_MODE=install` additionally
 requires CRD installation/management and cluster-scoped RBAC permissions for the
 operator's ClusterRole and ClusterRoleBinding, as well as its namespaced resources.
@@ -209,9 +209,9 @@ kubectl port-forward --address 127.0.0.1 -n "$(bash scripts/target.sh)" "pod/$PO
 )
 ```
 
-The manifest's default ClickHouse user has an empty password and broad network
-allowlisting. This is an isolated demo configuration; keep its service internal.
-Do not expose it as a public database endpoint.
+The default ClickHouse user requires a Secret-backed password and accepts only
+loopback connections. Use a cluster that enforces Kubernetes NetworkPolicy and
+keep the ClusterIP service internal.
 
 ## 7. Load sample data
 
