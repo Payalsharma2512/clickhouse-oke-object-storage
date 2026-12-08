@@ -114,7 +114,7 @@ The cleanup scripts identified each installation's volumes and Object Storage pr
 
 ## If you need a new OKE cluster
 
-The ClickHouse quickstart starts with an existing cluster. To create one, follow [Oracle's tutorial for creating an OKE cluster with Terraform](https://docs-uat.us.oracle.com/en/learn/oke-clstr-trfm/#related-links). For the combined ClickHouse deployment, select an Enhanced OKE cluster with three AMD64 managed workers. Verify Block Volume CSI and access to a private Standard bucket before starting the Bash quickstart.
+The ClickHouse quickstart starts with an existing cluster. To create one, follow [Oracle's tutorial for creating an OKE cluster with Terraform](https://docs.oracle.com/en/learn/oke-clstr-trfm/index.html#related-links). For the combined ClickHouse deployment, select an Enhanced OKE cluster with three AMD64 managed workers. Verify Block Volume CSI and access to a private Standard bucket before starting the Bash quickstart.
 
 Terraform adds control-plane, network and worker lifecycle decisions to the deployment. Review its plan separately and approve the infrastructure cost before applying. This repository has no live validation of that provisioning path.
 
