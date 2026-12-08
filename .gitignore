@@ -30,3 +30,35 @@ id_ed25519*
 Thumbs.db
 .idea/
 .vscode/
+
+# Additional local inputs and generated files (including nested implementations)
+.aws/
+.oci-config
+oci/config
+*.crt.key
+*.secret.yaml
+*.secret.yml
+*.secrets.json
+*.rendered.yaml
+*.rendered.yml
+.work/
+build/
+logs/
+diagnostics/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+!.env.example
+!*.env.example
+!*.tfvars.example
+
+# Local diagnostic credentials and private evidence
+private/
+.demo-object-storage-key-response.json
+.demo-object-storage-secret-key
+btrfs-console-????????
+btrfs-console-rsa-????????
+btrfs-node-doctor-rsa

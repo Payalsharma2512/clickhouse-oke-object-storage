@@ -3,3 +3,6 @@
 *.yaml text eol=lf
 *.md text eol=lf
 *.example text eol=lf
+
+.githooks/* text eol=lf
+scripts/security/*.sh text eol=lf

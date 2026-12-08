@@ -17,7 +17,11 @@ spec:
       default/networks/ip:
         - 127.0.0.1
         - ::1
-      default/password: ""
+      default/password_sha256_hex:
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-demo-auth
+            key: password_sha256_hex
       default/profile: default
       default/quota: default
     files:
@@ -86,6 +90,13 @@ spec:
                         values:
                           - telemetry
                   topologyKey: kubernetes.io/hostname
+          volumes:
+            - name: demo-client
+              secret:
+                secretName: clickhouse-demo-auth
+                items:
+                  - key: client.xml
+                    path: client.xml
           containers:
             - name: clickhouse
               # Digest observed on the working amd64 deployment, 2026-11-17.
@@ -102,6 +113,9 @@ spec:
                 - secretRef:
                     name: clickhouse-oci-object-storage
               volumeMounts:
+                - name: demo-client
+                  mountPath: /etc/clickhouse-demo
+                  readOnly: true
                 - name: hot-data
                   mountPath: /var/lib/clickhouse/hot
     volumeClaimTemplates:

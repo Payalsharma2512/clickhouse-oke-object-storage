@@ -23,7 +23,7 @@ Review the selected context and the three billable 50 GiB volumes before approvi
 
 An optional one-command override such as `NAMESPACE=analytics bash scripts/deploy.sh plan` selects a different namespace. Repeat the override for apply. The installer saves the namespace under `build/targets/` for the selected context and API endpoint as soon as it creates the namespace. Later commands reuse it. From another checkout the scripts discover a unique matching ClickHouseInstallation. Discovery requires cluster-wide permission to list that resource. When multiple installations match, or discovery is restricted, pass `NAMESPACE` to the command. Run `bash scripts/target.sh` to print the resolved namespace.
 
-Use an active Enhanced OKE cluster with an OCI-generated kubeconfig. The OCI CLI identity needs read access to that cluster and bucket. Use a clean cluster for the pinned Altinity operator. The installer needs cluster-scoped CRD and RBAC permissions. Workers need registry and Object Storage access. Use Bash 4+, kubectl, OCI CLI, jq, OpenSSL, Python 3.8+, awk, curl, sha256sum and standard shell utilities. The demo identity needs Kubernetes reads and pod port-forward access. Local ClickHouse state and object disk metadata live on the attached Block Volumes. Preserve them with the corresponding objects for recovery.
+Use an active Enhanced OKE cluster with an OCI-generated kubeconfig. The OCI CLI identity needs read access to that cluster and bucket. Use a clean cluster for the pinned Altinity operator. The installer needs cluster-scoped CRD and RBAC permissions. Workers need registry and Object Storage access. Use Bash 4+, kubectl, OCI CLI, jq, OpenSSL, Python 3.8+, awk, curl, sha256sum and standard shell utilities. The demo identity needs Kubernetes reads and `pods/exec` permissions. Local ClickHouse state and object disk metadata live on the attached Block Volumes. Preserve them with the corresponding objects for recovery.
 
 ## Run the demonstration
 
@@ -51,3 +51,11 @@ Read-only inspection reports actual disk placement. Both batches can be cold fiv
 `bash scripts/cleanup.sh` prints the selected namespace, its StorageClass, bucket, prefix and volume handles. It exits with status 2 after discovery because deletion is disabled.
 
 Run `bash scripts/cleanup.sh` to identify the target. Automatic cleanup is disabled. For an explicitly approved teardown, first identify the dedicated cluster, node pool, three volume handles, namespace, bucket and prefix. Back up both local metadata and corresponding objects if the data must be recovered. Deleting the ClickHouse installation and its claims can delete the data volumes. Verify their OCI state. Review the dedicated bucket contents and remove them only when authorized, then remove the bucket. Remove the managed pool and its boot volumes and the dedicated control plane after workload cleanup. Preserve the shared VCN and subnets. This project's teardown sequence has not been executed.
+
+## Credential handling
+
+Keep the OCI profile and kubeconfig outside the repository. Copy `oci/object-storage.env.example` to an ignored local file and use `OBJECT_STORAGE_ENV_FILE` to select it. Fill it from your approved secret store and restrict access to the file. A fresh operator installation creates its own Kubernetes Secret. See the [repository credential setup](../README.md#local-credential-and-secret-scanning).
+
+## Demo authentication and ingress
+
+The demo authenticates from inside each shard using a read-only client configuration mounted from the installation’s Kubernetes Secret. The default ClickHouse user accepts authenticated loopback connections. On a cluster with Kubernetes NetworkPolicy enforcement enabled, the selected ClickHouse pods accept only operator and metrics traffic and their own interserver traffic. Restrict Kubernetes access to Secrets and pod exec.

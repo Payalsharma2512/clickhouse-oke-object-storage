@@ -24,4 +24,6 @@ awk -v ns="$NAMESPACE" -v second="${INDEPENDENT_STORAGE_NAMESPACE:-}" -f scripts
 for manifest in namespace storageclasses clickhouse; do
   sed "s/INSTALL_NAMESPACE/$NAMESPACE/g" "k8s/$manifest.yaml" > "$dir/$manifest.yaml"
 done
+sed "s/INSTALL_NAMESPACE/$NAMESPACE/g; s/INSTALL_CHI/telemetry/g; s/INSTALL_OPERATOR_NAMESPACE/$NAMESPACE/g" \
+  ../independent-storage/k8s/network-policy.yaml > "$dir/network-policy.yaml"
 printf '%s\n' "$dir"

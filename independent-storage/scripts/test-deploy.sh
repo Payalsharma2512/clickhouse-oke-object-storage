@@ -28,6 +28,15 @@ if [[ "$*" == 'get clickhouseinstallations.clickhouse.altinity.com -A -o json' ]
 fi
 echo "$*" >> "$CALLS"
 case "$*" in
+  'create secret generic clickhouse-operator'*) input=${!#}; [[ $input == --from-file=password=* ]] && grep -Eq '^[0-9a-f]{64}$' "${input#--from-file=password=}" || exit 93 ;;
+  'create -f -')
+    input=$(cat)
+    grep -q '^  name: clickhouse-demo-auth$' <<<"$input" || exit 94
+    pw=$(sed -nE 's/.*<password>([a-f0-9]{64})<\/password>.*/\1/p' <<<"$input")
+    hash=$(printf '%s' "$pw" | openssl dgst -sha256 -r)
+    [[ $pw =~ ^[a-f0-9]{64}$ ]] &&
+      grep -Fq "  password_sha256_hex: \"${hash%% *}\"" <<<"$input" || exit 95
+    ;;
   'get namespace'*) [[ "$SCENARIO" != existing ]] || echo namespace/clickhouse-clean ;;
   'get csinodes'*) [[ "$SCENARIO" == missing-csi ]] || printf 'blockvolume.csi.oraclecloud.com\n%.0s' {1..3} ;;
   'get storageclass'*) ;;
@@ -51,8 +60,8 @@ export PATH="$tmp:$PATH"
 cat > "$tmp/secret.env" <<'ENV'
 OBJECT_STORAGE_ENDPOINT=https://tenant.compat.objectstorage.us-ashburn-1.oraclecloud.com/bucket/
 OBJECT_STORAGE_REGION=us-ashburn-1
-OBJECT_STORAGE_ACCESS_KEY=fake-offline-key
-OBJECT_STORAGE_SECRET_KEY=fake-offline-secret
+OBJECT_STORAGE_ACCESS_KEY=offline
+OBJECT_STORAGE_SECRET_KEY=offline
 ENV
 export OBJECT_STORAGE_ENV_FILE="$tmp/secret.env" ALLOW_NEW_RESOURCES=yes
 printf 'corrupt manifest\n' > "$tmp/corrupt.yaml"
@@ -71,9 +80,13 @@ for scenario in existing occupied existing-crd missing-csi unbound reuse install
     [[ "$scenario" == reuse || "$scenario" == install ]] || { cat "$tmp/output"; echo "FAIL: accepted $scenario"; exit 1; }
     grep -q 'create secret generic' "$CALLS"
     grep -q 'create -f build/clickhouse-clean/clickhouse.yaml' "$CALLS"
+    grep -q '^create -f build/clickhouse-clean/network-policy.yaml$' "$CALLS"
+    grep -q '^create -f -$' "$CALLS"
     if [[ "$scenario" == reuse ]]; then
+      ! grep -q '^create secret generic clickhouse-operator ' "$CALLS"
       ! grep -q 'apply.*clickhouse-operator.yaml' "$CALLS"
     else
+      grep -q '^create secret generic clickhouse-operator ' "$CALLS"
       grep -q 'apply --server-side.*clickhouse-operator.yaml' "$CALLS"
     fi
   else

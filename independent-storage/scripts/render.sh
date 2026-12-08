@@ -5,12 +5,16 @@ cd "$(dirname "$0")/.."
 ns=${NAMESPACE:-clickhouse-clean}
 source scripts/lib/target.sh
 valid_namespace "$ns"
+operator_ns=${OPERATOR_NAMESPACE:-$ns}
+valid_namespace "$operator_ns"
 [[ "$ns" != clickhouse-demo ]] || target_error "Refusing deployment to protected namespace."
 out="build/$ns"
 mkdir -p "$out"
 for file in namespace.yaml clickhouse.yaml test-workload.yaml storageclasses.yaml; do
   sed "s/INSTALL_NAMESPACE/$ns/g; s|image: altinity/|image: docker.io/altinity/|g" "k8s/$file" > "$out/$file"
 done
+sed "s/INSTALL_NAMESPACE/$ns/g; s/INSTALL_CHI/oke-hot-object-demo/g; s/INSTALL_OPERATOR_NAMESPACE/$operator_ns/g" \
+  k8s/network-policy.yaml > "$out/network-policy.yaml"
 if [[ ${OPERATOR_MODE:-reuse} == install ]]; then
   source_url=https://raw.githubusercontent.com/Altinity/clickhouse-operator/0.26.3/deploy/operator/clickhouse-operator-install-bundle.yaml
   sha256=be2463c884b04376c7f1fe211b2fba60a0d13a9585911e9b25147b90d6a4e952
